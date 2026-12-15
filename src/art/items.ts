@@ -801,3 +801,25 @@ export function drawSparkle(ctx: CanvasRenderingContext2D, x: number, y: number,
   ctx.quadraticCurveTo(x, y, x, y - s);
   ctx.fill();
 }
+
+export function drawStink(ctx: CanvasRenderingContext2D, size: number, t: number) {
+  ctx.save();
+  ctx.strokeStyle = '#8fa866';
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  const base = ctx.globalAlpha;
+  for (let i = 0; i < 3; i++) {
+    const u = (t / 2.4 + i / 3) % 1;
+    const x = (i - 1) * size * 0.34;
+    const y = -size * 0.4 - u * 12 - (i === 1 ? 4 : 0);
+    ctx.globalAlpha = base * 0.55 * Math.sin(Math.PI * u);
+    ctx.beginPath();
+    for (let k = 0; k <= 8; k++) {
+      const px = x + Math.sin((k / 8) * Math.PI * 2 - t * 3 + i) * 2.5;
+      if (k) ctx.lineTo(px, y - k * 1.6);
+      else ctx.moveTo(px, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}

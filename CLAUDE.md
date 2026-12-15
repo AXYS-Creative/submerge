@@ -6,9 +6,21 @@ Canvas 2D submarine game (Vite + TypeScript). Zone data is in `src/data/zones.ts
 
 Up to 3 players per device (`src/game/players.ts`, screens in `src/ui/players.ts`), each with a name, an avatar (a submarine, fish, shark, ship, turtle or whale outline, picked from a carousel showing three) and their own save. Slot 1 uses the original `SAVE_KEY`, so a save from before players existed shows up as "Player 1". The "Who's playing?" screen appears at launch once there are two players, and from "Manage profiles" on the title screen or "Add player" / "Switch player" in the pause menu. Switching reloads the page so no session state carries between players; the save slot is fixed for the life of the page. Deleting a player takes a held press and then a confirm. Sound and interface settings are shared by the device.
 
+## Onboarding
+
+One-time pauses that dim the screen around part of the interface and explain it (`showTip` in `src/ui/ui.ts`, which takes a list of pages: with more than one it shows page tabs and a Next button, ending on Got it; Esc also advances), each shown once per save: the trash tracker on the first trash picked up (`save.trashTip`), and the air and battery gauges the first time oxygen falls to half (`save.airTip`). Saves from before `airTip` that have dived count as having seen it.
+
 ## Routes
 
 How zones connect is in `src/data/routes.ts`. Frozen Expanse is reached by the buoy at the east end of Abyssal Plains and is open to anyone; setting `FROZEN_GATED` there makes it require the upgrades in `FROZEN_REQUIRES` instead.
+
+The route map's background (`src/ui/routeScenery.ts`) is scenery only, in the map's 360 x 200 view box: a small coast in the top left only, off the left edge above zone 1, water deepening eastward, drifting wave lines, small islands and an icy south east corner behind Frozen Expanse. Keep it clear of the zone nodes (`map` in `src/data/zones.ts`), their names and the "You are here" tag.
+
+Clouds cover the parts of the map not yet reached (`FOG` and `CLEARINGS` in `src/ui/routeScenery.ts`; set `FOG` false to show the whole map). The west is always clear, each other zone clears its surroundings once visited, and the icebergs and cold corner are drawn only once Frozen Expanse has been. Zone nodes and routes sit above the clouds. Dev mode clears everything.
+
+## Arrival hint
+
+Shop and buoy names show small over the island or buoy. Once the ship is in reach (`dockSpot`) the name grows, rises and bobs with Enter / E keys above it (`drawArrivalHint` in `src/render/scene.ts`), in place of the bottom prompt. Touch screens get the bigger name without keys and keep the bottom prompt. Portals are unchanged.
 
 ## Difficulty
 
@@ -40,11 +52,13 @@ Each upgrade has `stock` slots in `src/data/upgrades.ts`, one per purchasable le
 | 5 Abyssal Plains | Palm Atoll | Plating, Battery, RO Electrolysis Unit |
 | 5 Abyssal Plains | Trench Pier | Bumpers, Sonar, dive weights |
 
-Abyssal Plains is 65,100 px wide (the minimap scrolls), the last 10,200 being bare plateau east of the rig (`layoutWidth` keeps loot, scenery, trash and animals spread over the first 44,100 of the original layout, so use it for any later extension at the east end; `stretch` is the 10,800 px inserted into the east trench, which that spread skips): a flat shelf 1150 m down at the far west edge, a 1500 m mountain with a peak about 100 m down under Palm Atoll and a lower one about 180 m down between the two islands and the Trench Pocket cave on its east side, a wide flat plain about 3800 m deep with the Titanic wreck (`titanic`, x 20000), then two bumpy trenches in the east (about 4400 m and 4900 m), then east of those a Hadal slot down to about 10,900 m (`HADAL_DEPTH`; below max plating, so it takes the Challenger, Ulysses or shark skin; empty apart from rocks and the portal stone at the bottom), then a steep rise to a flat plateau 2320 m down (`ABYSSAL_PLATEAU`) at the far east end. The floor is `ABYSSAL_FLOOR` in `src/data/zones.ts`.
+Abyssal Plains is 65,100 px wide (the minimap scrolls), the last 10,200 being bare plateau east of the rig (`layoutWidth` keeps loot, scenery, trash and animals spread over the first 44,100 of the original layout, so use it for any later extension at the east end; `stretch` is the 10,800 px inserted into the east trench, which that spread skips): a flat shelf 1150 m down at the far west edge, a 1500 m mountain with a peak about 100 m down under Palm Atoll and a lower one about 180 m down between the two islands and the Trench Pocket cave on its east side, a wide flat plain about 3800 m deep with the Titanic wreck (`titanic`, x 20000), then two bumpy trenches in the east (about 4400 m and 4900 m), then east of those a Hadal slot down to about 10,900 m (`HADAL_DEPTH`; below any plating sold, so it takes Hadal Titanium (test panel only) or the Challenger, Ulysses or shark skin; empty apart from rocks and the portal stone at the bottom), then a steep rise to a flat plateau 2320 m down (`ABYSSAL_PLATEAU`) at the far east end. The floor is `ABYSSAL_FLOOR` in `src/data/zones.ts`.
 
 A floating oil rig (`rig` in `src/data/zones.ts`, drawn by `drawRig` in `src/art/rig.ts`) floats over the plateau at the far east end, x 57900 (the west anchors need to rest on the flat, not the slope). Underwater it is drawn in front of the parallax ridges and behind the sea floor. The platform is laid out in the units of a flat-art reference picture, 4.4 world px each (`S`), about 2300 px wide and 1760 px tall: three lattice legs the ship sails under, a red hull with white braces, a process level and a window block, then a flare tower, a lattice crane, scrubber towers, silos, tanks and pipework on top. The dusk shading mutes it at night, so `drawRigGlow` redraws the flare, windows, beacons and work lights over it. Underwater the legs go down to a pontoon about 25 m deep, with mooring lines to anchors on the plateau and a riser column to a wellhead. The riser has a rectangular guard frame down its first 500 m and a lamp every 50 m down to 750 m (`RIG_LAMPS`, which also light the dark water). It is scenery only, with no collision. The sonar outlines its underwater structure (`strokeRigOutline`, drawn in `SonarOutline`), and one of the zone's bigfin squid always spawns 25 to 70 m to one side of the riser.
 
 While the docked ship is within `rig.near` px of it (`Game.rigNear`, with 200 px of give), the camera eases out to `rig.zoom` (further on very wide screens, so the flame stays in view) and lowers the waterline to fit the whole platform (`rigZoom` and `updateCamera` in `src/game/game.ts`). Pulling back in mirrors the pull-out (it eases the view's size, not the zoom factor). Anywhere in that zone the docked waterline never rises above its normal-zoom height, so boosting doesn't shift the view down into the water before the pull-out. Diving zoom is unchanged. In that zone the sky gradient, sun and clouds keep a fixed size above the horizon at any zoom, and 12 higher clouds are always there to be revealed; nothing in the sky moves up or stretches with the zoom. Stars, rain and snow repeat to fill whatever is in view in every zone. Its sounds follow whoever the player is controlling (the sub while diving, the ship while docked), not where the ship was left (`rigSounds` in `src/game/game.ts`, `rigTick` in `src/game/audio.ts`). `sound-oil-rig-reveal` needs the ship: it plays once each time the player is aboard it in that area after arriving from outside, rising over 2 s, at full level at the default sound effects volume and scaling with that slider from there (silent at 0); it plays through unless the sub goes under or the ship gets far from the rig. `sound-oil-rig` loops under it from 5 s later and fades out when the sub goes under or the ship leaves the area. Underwater, `sound-oil-rig-drilling-hum-pipe` loops from 410 m (`RIG_HUM_EARSHOT`) sideways of the riser, and `sound-oil-rig-drilling-hum-end` from the same distance around the wellhead on the floor; as that one rises, the pipe hum drops to half (`RIG_PIPE_AT_BIT`). While the sub is near, the wellhead throws up grit (`drillDust`). The zone music turns down from 1200 m to 1000 m west of the rig (`RIG_MUSIC_SILENT`, `RIG_MUSIC_FADE`), and from there to the east end of the zone is silent at the surface and at 30% underwater (`RIG_MUSIC_DIVE_GAIN`). Everything else about the rig works the same approached from either side. The ocean waves, ship motor, boost splashes and surface rain are quieter there (see Scenery pull-outs).
+
+Trash on the floor gives off three wavy murky-green stink lines (`drawStink` in `src/art/items.ts`), so it reads as something to pick up without looking like treasure.
 
 Clearing a zone's trash earns a free gift in its shops (`TRASH_GIFTS` in `src/data/upgrades.ts`: three oxygen candles and the ship radio). Taking the last of the four also deposits `CLEANUP_BONUS` ($2,500), in whatever order they are taken; that gift card says so (`lastGift` in `src/game/game.ts`).
 
@@ -54,7 +68,7 @@ Shop owners are five characters, each voiced and named, with the color swaps bei
 
 In any shop, music, ocean, gulls and other background sound drop to a quarter (`SHOP_DUCK` in `src/game/audio.ts`). Files named `sound-shop-*` stay at full level, as do the purchase chime and button sounds (`SHOP_KEPT`), so name new shop sounds that way.
 
-Air gear is set by `gear` on the island in `src/data/zones.ts`, and the dive weights by `weights`.
+Air gear is set by `gear` on the island in `src/data/zones.ts`, and the dive weights by `weights`. While the electrolysis unit is running underwater, it vents one bubble every 2 to 3 s for as long as it runs (`emitVentBubble` in `src/game/game.ts`), apart from the propeller bubbles, which fade out.
 
 ## Night sky
 
@@ -71,6 +85,10 @@ Drawn by `src/render/nightSky.ts`: fine star dust, small four-point diamonds, a 
 ## Scenery pull-outs
 
 The docked camera pulls back for the ice shelf (`polar.shipZoom`) and the oil rig (`rig.zoom`). Both go through `pullOut` in `src/game/game.ts`; add any new one there. The ocean waves, ship motor, boost splashes and surface rain get quieter in step with how far it pulls out (`distanceGain` in `src/game/audio.ts`): full at normal zoom, 50% at the rig's 0.31, about 64% at the ice shelf's 0.5. Boost zoom and dive zoom don't count. The sub at the surface near the rig also gets the rig's 50%.
+
+## Hadal Titanium plating and tank
+
+The fifth plating level (indigo with gold bands, safe to 11,050 m, enough for the Hadal slot) has no shop slot and is not yet obtainable in-game: only the test panel's Plating row gives it (the All upgrades row stops below it). It is marked `found` and `testOnly` in `src/data/upgrades.ts`; `topLevel` there is the highest level a player can get, which Fully Loaded, the upgrade counts and the max-everything skins go by. The Hadal Tank (same colors, 960 s of air) is the matching fifth oxygen level, marked the same way; with both, the ship is painted to match. Drop `testOnly` once they have a way to be earned.
 
 ## Fusion Core battery
 
@@ -94,7 +112,7 @@ Graveyard Loop (`caves` in the same file, after Trench Pocket so its loot slots 
 
 ## Portal stone
 
-The ruby that opens the way to Crimson Sea lies at the bottom of the Hadal slot (`portalStone` in `src/data/zones.ts`). It only appears with every achievement: the four trash cleanups, Fully Loaded (which includes Fusion Core), Marine Biologist and Just Keep Swimming (`allAchievementsEarned` in `src/game/save.ts`).
+The ruby that opens the way to Crimson Sea lies at the bottom of the Hadal slot (`portalStone` in `src/data/zones.ts`), taken with the claw or by bumping it. It only appears with every achievement: the four trash cleanups, Fully Loaded (which includes Fusion Core), Marine Biologist and Just Keep Swimming (`allAchievementsEarned` in `src/game/save.ts`).
 
 ## Rare loot
 
@@ -140,7 +158,15 @@ The sub only remarks on first sighting (`SPOT_NOTES` in `src/game/game.ts`) for 
 
 ## Crabs
 
-`crab` is a harmless sea floor walker in every zone but the Crimson Sea, from the shallows down to the bottom of the midnight zone (3999 m), traced from a flat-art reference (`src/art/crab.ts`, left side mirrored). `walkCrab` and `standCrab` in `src/game/creatures.ts` move it: it strolls and pauses, tilts to the slope, bends each leg to the ground under that foot, raises and snaps its claws when the sub is near and scuttles away when it is close. It stays off steep ground and cave mouths (`World.crabGround`), and never enters caves. There are three sizes (`CRAB_SCALES`), drawn about 40% into the floor (`ground` in `WALKERS`) so the lower legs look like they are crawling. Walking animals go in `WALKER_KINDS` in `src/data/catalog.ts`: their catalog columns come first, over a raised floor, with one walking on it. `spidercrab` (`src/art/spiderCrab.ts`, both sides traced separately) is a much bigger, slower walker in three sizes (`SPIDER_CRAB_SCALES`) in Midnight Trench and Abyssal Plains (there only on the western mountain), 60 to 600 m down; its pincer arms lift and clack near the sub, and its long legs stretch and shear to reach the floor, drawn well into it (`ground` in `WALKERS`). How each walker stands and moves is in `WALKERS` in `src/data/creatures.ts`.
+`crab` is a harmless sea floor walker in every zone but the Crimson Sea, from the shallows down to the bottom of the midnight zone (3999 m), traced from a flat-art reference (`src/art/crab.ts`, left side mirrored). `walkCrab` and `standCrab` in `src/game/creatures.ts` move it: it strolls and pauses, tilts to the slope, bends each leg to the ground under that foot, raises and snaps its claws when the sub is near and scuttles away when it is close. Out on the sea floor it stays off steep ground and cave mouths (`World.crabGround`); the ones in caves are described under Clinging crabs. There are three sizes (`CRAB_SCALES`), drawn about 40% into the floor (`ground` in `WALKERS`) so the lower legs look like they are crawling. Walking animals go in `WALKER_KINDS` in `src/data/catalog.ts`: their catalog columns come first, over a raised floor, with one walking on it. `spidercrab` (`src/art/spiderCrab.ts`, both sides traced separately) is a much bigger, slower walker in three sizes (`SPIDER_CRAB_SCALES`) in Midnight Trench and Abyssal Plains (there only on the western mountain), 60 to 600 m down; its pincer arms lift and clack near the sub, and its long legs stretch and shear to reach the floor, drawn well into it (`ground` in `WALKERS`). How each walker stands and moves is in `WALKERS` in `src/data/creatures.ts`.
+
+## Clinging crabs
+
+Every difficulty (`src/game/clingers.ts`). A crab or spider crab the sub touches climbs on, crawls about the hull for 5 to 10 s in Classic and 3 s in Casual and Kid, then sinks to the floor with a puff of grit and can't grab again for 2.5 s. Each crab takes 10% of the sub's speed and each spider crab 20% (`DRAG`), never leaving less than 30% (`MIN_PACE`). Docking or a wreck shakes them off. A falling crab can be caught again by running into it, once it has first dropped clear of the hull. The claw can also pinch one (on the ground, in a cave or falling); it rides in the jaws while the arm comes in, then climbs aboard like any other. Riders are taken out of `world.creatures` until they land. Crabs on the hull block the sub's lights: the pixels under them are saved before the darkness layer, then put back after the glows, shaded by the lit spotlight's glow around the hull but not its beams or window glows (`src/render/frontLayer.ts`). Crabs in the claw or fallen clear are lit like anything else. One landing on open, walkable sea floor strolls there again; one landing on cave rock or ground too steep to walk clings to it and crawls.
+
+Crabs also live in the caves, in every difficulty (`caveCrabs` in `src/data/zones.ts`), crawling over floors, walls and ceilings (`src/game/crawl.ts`, `Creature.crawl`). Those in a hidden cave are not drawn or marked by sonar until the cave shows, and ones far from the sub hold still.
+
+Kelp Canyons, Midnight Trench and Abyssal Plains each have a dense patch of crabs (`crabPocket` in `src/data/zones.ts`), present in every difficulty, whose crabs stay within it.
 
 ## Color shades
 
@@ -167,6 +193,10 @@ The Catalog section of the pause menu holds the Upgrades list and a Creatures li
 What a ping marks (`markSonarContacts` in `src/game/game.ts`): every level marks dangerous animals, treasure and trash, and outlines rock in dark water. Level 2 adds wrecks, bones, the lost sub, dropped dive weights and harmless animals (green dots). Dots come in three sizes by animal (`sonarDot`): medium for orcas, large for sperm, white and blue whales and whale sharks, base for the rest (orca calves and narwhals included). Level 3 draws animals as their shapes.
 
 The ship uses the sonar too, with numbers in `STATS`. From level 1 it calls out valuable treasure below (nothing without sonar) and pings downward while docked (`drawShipPing`, silent; more rings and reach per level). Level 2 adds a depth readout above the mast (`Game.sounding`, under the crane) as a range, `???` past 3,000 m; level 3 shows the range while sailing and the exact meter once the ship has been stopped 3 s (`soundingSettle`), `???` past 6,000 m (only the Hadal slot). Floors under 30 m (`shallowSounding`) read at once: exact at level 3, `≈` to the nearest 5 m at level 2. Boosting hides the readout and the treasure bubble and sends no new pings; one already going finishes. It warns when the floor is below the hull's rating. Clicking it shrinks it to an icon and back (saved per device), Zen mode hides it, and while open it carries the treasure call in place of the speech bubble, which otherwise stacks above it. The mast antenna (no dish or dome, which looked excessive) and keel pod grow with the level (`src/art/shipSonar.ts`, both ship styles).
+
+## Ship switches
+
+While docked, L turns the ship's two spotlights off and on (once a spotlight is owned, and only while they are lit: at night or in Crimson Sea), and O cycles the ship sonar: off (no pings, readout or treasure call), readout as an icon, readout in full; at sonar level 1, which has no readout, just off and on. Off lasts until the next dive (`shipLampOff`, `shipSonarOff` in `src/game/game.ts`); the icon or full choice is remembered. Separate from the sub's own switches, and there is no touch control for turning either off.
 
 ## Dive camera zoom
 

@@ -11,13 +11,14 @@ import { DAY_SECONDS, NOON, START_DAY, daylight } from "../render/daylight";
 import { rainAt } from "../render/weather";
 import { AudioManager, distanceGain } from "./audio";
 import { allAchievementsEarned, fullyUpgraded, loadSave, newSave, writeSave, type GearToggle, type Difficulty, type SaveData, type SwitchMode } from "./save";
-import { CLEANUP_BONUS, GEAR, TRASH_GIFTS, STATS, UPGRADES, UPGRADE_ORDER, WEIGHTS, stockAt, type GearId, type Loadout, type UpgradeId } from "../data/upgrades";
+import { CLEANUP_BONUS, GEAR, TRASH_GIFTS, STATS, UPGRADES, topLevel, UPGRADE_ORDER, WEIGHTS, stockAt, type GearId, type Loadout, type UpgradeId } from "../data/upgrades";
 import { ULYSSES_REACH, ULYSSES_TAIL, ULYSSES_WEIGHTS } from "../art/ulysses";
-import { weightMounts, WEIGHT_Y, GATE_THRUSTER_BUBBLES, challengerBase, challengerWeights } from "../art/sub";
+import { weightMounts, WEIGHT_Y, GATE_THRUSTER_BUBBLES, ELECTROLYSIS_VENT, challengerBase, challengerWeights } from "../art/sub";
 import { ITEMS, ITEM_KINDS, REGROW_KINDS, type ItemKind } from "../data/items";
 import { ZONES, VESSEL_ICE, type WreckKind } from "../data/zones";
 import { SKINS, SHARK_DEPTH_RATING, CAPSULE_DEATHS, ULYSSES_ZONE, ULYSSES_UNLOCKABLE, ULYSSES_DIVE_ZOOM, ULYSSES_DEPTH_RATING, CHALLENGER_DEPTH_RATING, type SkinId } from "../data/skins";
 import { CREATURES, CREATURE_EXTENT, ORCA_TILT, creatureRadius, isReefFish, sonarDot, whalePitch, type CreatureKind, type SonarDot } from "../data/creatures";
+import { Clingers, type Host } from "./clingers";
 import { BESTIARY } from "../data/bestiary";
 import { SHARK_REST_Y } from "../art/hammerhead";
 import { leviathanSpine } from "../data/leviathan";
@@ -410,6 +411,8 @@ export class Game {
   /** The grabber arm: t is seconds since it was fired (-1 when stowed), dir is its world direction. */
   claw: { t: number; dirX: number; dirY: number; grabbed: boolean; load: { kind: ItemKind; dx: number; dy: number }[] } = { t: -1, dirX: 0, dirY: 1, grabbed: false, load: [] };
   dust: Dust[] = [];
+  /** Crabs holding on to the sub or sinking off it. */
+  readonly clingers = new Clingers();
   /** 0 for the light HUD theme, 1 for dark: night, or deep water by day. Eases between the two. */
   uiDark = 0;
   private pinged = new Set<object>();
@@ -431,6 +434,11 @@ export class Game {
   private shipStill = 0;
   /** When the ship's last downward ping went out. */
   pingAt = -99;
+  /** Switched off with L / O from the ship; both come back on at the next dive. */
+  shipLampOff = false;
+  shipSonarOff = false;
+  private shipLampLevel = 1;
+  private shipFlicker = 0;
   /** Where the depth readout sits above the mast, in CSS px, and how tall it is (0 when hidden). */
   readonly mast = { x: 0, y: 0 };
   sounderHeight = 0;
@@ -489,6 +497,7 @@ export class Game {
   subSwirl = 0;
   private bubbleTime = 0;
   private bubbleDist = 0;
+  private ventWait = 0;
   /** How far the crane hook is reeled up, 0 (down at the sub's mount) to 1 (up under the crane tip). */
   reel = 0;
   /** How far the crane has lifted the docked sub out of the water, 0 (at the waterline) to 1. */
@@ -609,7 +618,6 @@ export class Game {
   private unlockNote: SkinId | null = null;
   explored: Explored | null = null;
   private exploredZone = -1;
-  private batteryWarned = false;
   depthHeld = false;
   /** Cruise control: -1 rising, 1 sinking, 0 off. */
   cruise: -1 | 0 | 1 = 0;
@@ -682,7 +690,7 @@ export class Game {
   get owned() {
     return this.save.upgrades;
   }
-  private readonly maxedUp = Object.fromEntries(UPGRADE_ORDER.map((id) => [id, UPGRADES[id].levels.length - 1])) as Loadout;
+  private readonly maxedUp = Object.fromEntries(UPGRADE_ORDER.map((id) => [id, topLevel(id)])) as Loadout;
   /** The air gear in effect: all of it while the Ulysses is worn, and all but the dive weights (it has nowhere to hang them) for the hammerhead. */
   get gear() {
     const all = this.save.skin === "ulysses" || this.isShark;
@@ -758,6 +766,13 @@ export class Game {
     const band = depth < 200 ? 20 : depth < 1000 ? 50 : 200;
     const low = Math.floor(depth / band) * band;
     return { text: `${m(low)}–${m(low + band)} m`, warn: low >= rating ? deeper : low + band > rating ? "Could be too deep" : "" };
+  }
+
+  /** 0..1 strength of the ship's two spotlights, flickering as they come on like the sub's. */
+  get shipLampPower() {
+    const elapsed = FLICKER_TIME - this.shipFlicker;
+    const dip = this.shipFlicker > 0 && ((elapsed > 0.05 && elapsed < 0.15) || (elapsed > 0.27 && elapsed < 0.37));
+    return this.shipLampLevel * (dip ? 0.2 : 1);
   }
 
   get shipBoosting() {
@@ -1490,6 +1505,8 @@ export class Game {
       this.world.abyss !== null && this.sub.y > this.world.abyssTop(this.sub.x),
     );
     this.flicker = Math.max(0, this.flicker - dt);
+    this.shipFlicker = Math.max(0, this.shipFlicker - dt);
+    this.shipLampLevel += ((this.shipLampOff ? 0 : 1) - this.shipLampLevel) * damp(14, dt);
     if (this.radioFx >= 0) {
       const before = this.radioFx;
       this.radioFx += dt;
@@ -1709,7 +1726,18 @@ export class Game {
     this.emitWake(dt, Math.abs(this.ship.vx) / 280);
     this.placeDockedSub();
 
-    const over = this.up.sonar >= STATS.shipDetectorLevel && this.world.items.some(
+    const lampsLit = !!this.world.def.space || daylight(this.day).night > 0.05;
+    if (this.input.pressed("lamp") && this.up.light >= 1 && lampsLit) {
+      this.shipLampOff = !this.shipLampOff;
+      this.shipFlicker = this.shipLampOff ? 0 : FLICKER_TIME * 0.8;
+      this.audio.shipLightSwitch();
+    }
+    if (this.input.pressed("sonar") && this.up.sonar >= 1) {
+      this.ui.cycleShipSonar();
+      this.audio.play("menuTick");
+    }
+
+    const over = !this.shipSonarOff && this.up.sonar >= STATS.shipDetectorLevel && this.world.items.some(
       (it) =>
         it.alive &&
         ITEMS[it.kind].value >= VALUABLE_TREASURE &&
@@ -1717,7 +1745,7 @@ export class Game {
     );
     this.shipStill = Math.abs(this.ship.vx) < 15 ? this.shipStill + dt : 0;
     this.valuableBelow = over;
-    if (!this.shipBoosting && this.t - this.pingAt >= STATS.sonarInterval[this.up.sonar]) this.pingAt = this.t;
+    if (!this.shipSonarOff && !this.shipBoosting && this.t - this.pingAt >= STATS.sonarInterval[this.up.sonar]) this.pingAt = this.t;
     this.pinSpeech("treasure", over && !this.ui.sounderOpen && !this.shipBoosting, "Something valuable below!", "#F6C445");
     this.treasureAlert += ((over ? 1 : 0) - this.treasureAlert) * damp(6, dt);
 
@@ -1768,6 +1796,8 @@ export class Game {
   launch() {
     if (this.mode !== "docked") return;
     this.mode = "diving";
+    this.shipLampOff = false;
+    this.shipSonarOff = false;
     this.shipCruise = 0;
     this.radioCall = false;
     this.hookGrip = 0;
@@ -1789,7 +1819,6 @@ export class Game {
     s.vy = 150;
     s.vx = this.ship.vx * 0.5;
     if (this.save.skin === "challenger") s.facing = this.ship.facing > 0 ? -1 : 1;
-    this.batteryWarned = false;
     this.depthHeld = false;
     this.cruise = 0;
     this.cruiseOffer = 0;
@@ -1964,6 +1993,7 @@ export class Game {
     this.audio.play("clank1");
     if (this.airLow) this.audio.play("breathResurface");
     this.airLow = false;
+    this.clingers.release(this.crabHost);
     this.mode = "docked";
     this.radioCall = false;
     this.hoist = 0;
@@ -2047,7 +2077,7 @@ export class Game {
     this.subBoost += ((boosting ? 1 : 0) - this.subBoost) * damp(2.5, dt);
     const speed =
       STATS.speed[this.propellerLevel] *
-      (this.debugFast ? 4 : 1) *
+      (this.debugFast ? 4 : this.clingers.pace) *
       (1 + (SUB_BOOST_SPEED - 1) * this.subBoost);
     if (this.debugFast) {
       s.oxygen = this.maxOxygen;
@@ -2164,15 +2194,6 @@ export class Game {
     s.y += s.vy * dt;
     if (s.battery > 0 && moving) {
       s.battery = Math.max(0, s.battery - Math.hypot(s.x - px, s.y - py) * STATS.driveDrain[this.propellerLevel]);
-      if (s.battery === 0 && !this.batteryWarned) {
-        this.batteryWarned = true;
-        this.ui.toast(
-          this.ui.touch
-            ? "Battery empty! Tap the Crank button to turn the rudders"
-            : 'Battery empty! Press <kbd class="tap">U</kbd><kbd class="tap tap-b">I</kbd> back and forth to hand-crank',
-          true,
-        );
-      }
     }
 
     if (s.y < -90) {
@@ -2271,6 +2292,10 @@ export class Game {
     if (this.electrolysisOn && !electrolysis && !surfaced)
       this.say("Electrolysis offline: out of battery", "#E5484D");
     this.electrolysisOn = electrolysis;
+    if (electrolysis && !surfaced && !this.isShark && (this.ventWait -= dt) <= 0) {
+      this.ventWait = 2 + Math.random();
+      this.emitVentBubble();
+    }
     if (surfaced) s.oxygen = Math.min(this.maxOxygen, s.oxygen + 30 * dt);
     else if (electrolysis) {
       s.battery = Math.max(0, s.battery - GEAR.electrolysis.drain * dt);
@@ -2320,7 +2345,7 @@ export class Game {
       this.pinSpeech(
         "depth",
         metersLeft <= 1,
-        this.up.plating < STATS.depthRating.length - 1 ? "That's as deep as we can go. We need more plating!" : "That's as deep as we can go!",
+        this.up.plating < topLevel("plating") ? "That's as deep as we can go. We need more plating!" : "That's as deep as we can go!",
         "#6CC5F0",
       );
     else
@@ -2339,6 +2364,11 @@ export class Game {
         ? ` ${candles} oxygen ${candles === 1 ? "candle" : "candles"} left`
         : " No oxygen candles left";
     this.halfAir = this.sayAtLevel(airFrac, 0.5, this.halfAir, `Oxygen is at 50%!${candleNote}`, "#2AA6C9");
+    if (airFrac <= 0.5 && !this.save.airTip && !this.ui.modalOpen) {
+      this.save.airTip = true;
+      this.persist();
+      this.ui.showAirTip();
+    }
     if (batteryFrac <= 0.5 && !this.halfBattery) this.audio.batteryBlip();
     this.halfBattery = this.sayAtLevel(
       batteryFrac,
@@ -2369,6 +2399,7 @@ export class Game {
     }
 
     s.invuln = Math.max(0, s.invuln - dt);
+    this.updateRiders(dt);
     if (this.isShark && !this.world.def.catalog) this.eatFish();
     for (const c of this.world.creatures) {
       if (this.debugFast || this.world.def.catalog || c.state === "dead") continue;
@@ -2666,11 +2697,11 @@ export class Game {
       open = v * v * (3 - 2 * v);
     } else if (!idle && c.t < grabEnd) {
       const u = (c.t - CLAW_EXTEND) / CLAW_GRAB;
-      open = u < CLAW_OPEN_AT || c.load.length ? 1 : 1 - Math.sin(Math.PI * ((u - CLAW_OPEN_AT) / (1 - CLAW_OPEN_AT)));
+      open = u < CLAW_OPEN_AT || c.load.length || this.clingers.pinched.length ? 1 : 1 - Math.sin(Math.PI * ((u - CLAW_OPEN_AT) / (1 - CLAW_OPEN_AT)));
     } else if (!idle) {
       const r = Math.min(1, (c.t - grabEnd) / CLAW_RETRACT);
       ext = 1 - r;
-      open = c.load.length ? 1 : 1 - r;
+      open = c.load.length || this.clingers.pinched.length ? 1 : 1 - r;
     }
     const len = CLAW_REACH * ext;
     const dirX = idle ? s.facing : c.dirX;
@@ -2730,11 +2761,20 @@ export class Game {
           }
         }
       }
+      const stone = this.world.stone;
+      if (stone && !this.save.portal && allAchievementsEarned(this.save) && Math.hypot(stone.x - st.tx, stone.y - st.ty) < CLAW_RADIUS + 11) {
+        this.takeStone(stone);
+        got = true;
+      }
+      if (this.crabsCling && this.clingers.pinch(this.world, st.tx, st.ty, CLAW_RADIUS)) got = true;
       this.audio.hit(got ? 0.4 : 0.25);
     }
+    const tip = this.clawState()!;
+    this.clingers.carry(dt, tip.tx, tip.ty);
     if (c.t >= CLAW_EXTEND + CLAW_GRAB + CLAW_RETRACT) {
       c.t = -1;
       c.load = [];
+      this.clingers.stow(this.crabHost, this.gentleCrabs);
     }
   }
 
@@ -2756,6 +2796,43 @@ export class Game {
         max: life,
       });
     }
+  }
+
+  private get crabHost(): Host {
+    const s = this.sub;
+    return { x: s.x, y: s.y, vx: s.vx, facing: s.facing, tilt: s.tilt, half: this.subHalf, above: this.subAbove, below: this.subBelow };
+  }
+
+  private get crabsCling() {
+    return !this.debugFast && !this.world.def.catalog;
+  }
+
+  private get gentleCrabs() {
+    return this.save.difficulty !== "challenge";
+  }
+
+  private updateRiders(dt: number) {
+    const host = this.crabHost;
+    if (this.crabsCling) this.clingers.grab(this.world, host, this.t, this.gentleCrabs);
+    this.clingers.ride(dt, host);
+  }
+
+  private tickFallers(dt: number) {
+    this.clingers.fall(dt, this.world, this.t, (x, y) => {
+      for (let i = 0; i < 14; i++) {
+        const side = Math.random() * 2 - 1;
+        const life = 0.8 + Math.random() * 1.2;
+        this.dust.push({
+          x: x + side * 14,
+          y: y - Math.random() * 4,
+          vx: side * (30 + Math.random() * 60),
+          vy: -(10 + Math.random() * 60),
+          r: 1.5 + Math.random() * 2.5,
+          life,
+          max: life,
+        });
+      }
+    });
   }
 
   /** Grit churning out from both sides of the oil rig's wellhead while the drill works. */
@@ -3170,6 +3247,7 @@ export class Game {
   }
 
   private wreck(reason: WreckReason) {
+    this.clingers.release(this.crabHost);
     this.deathReason = reason;
     if (reason === "pressure") this.audio.play("implosion", 1, 0, 1.5);
     if (reason === "oxygen") {
@@ -3324,6 +3402,7 @@ export class Game {
 
   /** Builds a zone with the same loot and trash as last time, minus what was taken. */
   private enterZone(zone: number) {
+    this.clingers.clear();
     const kept = (this.save.trash[zone] ??= []);
     const seed = (this.save.lootSeed[zone] ??= (Math.random() * 0x100000000) >>> 0);
     const world = new World(zone, kept, this.save.caveLoot[zone] ?? [], seed, this.save.salvage);
@@ -3636,6 +3715,7 @@ export class Game {
     for (const c of this.isShark ? [] : this.world.creatures) {
       const harmful = CREATURES[c.kind].harmful;
       if (c.state === "dead" || this.pinged.has(c) || (!harmful && this.up.sonar < 2)) continue;
+      if (c.crawl && !this.world.caveShown(c.x, c.y)) continue;
       if (hit(c.x, c.y, creatureRadius(c))) {
         this.pinged.add(c);
         this.blips.push({
@@ -3944,6 +4024,7 @@ export class Game {
       }
     }
     this.drillDust(dt);
+    if (!this.paused) this.tickFallers(dt);
     const drag = Math.exp(-2.5 * dt);
     for (const d of this.dust) {
       d.vx *= drag;
@@ -4145,6 +4226,16 @@ export class Game {
       const b = challengerBase(this.subPose);
       this.emitBubbles(s.x + s.facing * b.x, s.y + b.y, n, spread);
     } else this.emitBubbles(s.x - s.facing * 72, s.y, n, spread);
+  }
+
+  /** Gas vented by the electrolysis unit: from its box, or with the prop bubbles on skins that don't show it. */
+  private emitVentBubble() {
+    const s = this.sub;
+    if (!["standard", "blue", "capsule"].includes(this.save.skin)) return this.emitPropBubbles(1, 0);
+    const cos = Math.cos(s.tilt);
+    const sin = Math.sin(s.tilt);
+    const { x, y } = ELECTROLYSIS_VENT;
+    this.emitBubbles(s.x + s.facing * (x * cos - y * sin), s.y + x * sin + y * cos, 1, 0);
   }
 
   emitBubbles(x: number, y: number, n: number, spread: number) {

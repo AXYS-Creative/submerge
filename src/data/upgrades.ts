@@ -22,6 +22,8 @@ export interface UpgradeLevel {
   perk?: { text: string; key?: string };
   /** Found in the world, not bought; shops hide the upgrade while this is the next level. */
   found?: boolean;
+  /** Only the test panel gives it for now, so completion doesn't count it. */
+  testOnly?: boolean;
 }
 
 /** One unit of stock: one of the named shops can sell this upgrade once, whichever level the player is up to. A slot naming two shops is a fork in the route. */
@@ -81,10 +83,10 @@ export const UPGRADE_ORDER: UpgradeId[] = [
 ];
 
 export const STATS = {
-  depthRating: [250, 700, 1500, 5000],
+  depthRating: [250, 700, 1500, 5000, 11050],
   /** Meters before the depth rating where the first "too deep" warning appears, per plating level. */
-  deepWarning: [20, 40, 60, 250],
-  oxygen: [30, 60, 120, 480],
+  deepWarning: [20, 40, 60, 250, 250],
+  oxygen: [30, 60, 120, 480, 960],
   battery: [8000, 16000, 64000, 240000, 960000],
   maxHull: [0, 1, 2, 3],
   /** How many items the hold carries, per cargo level. */
@@ -128,12 +130,12 @@ export const STATS = {
 /** Rounds a multiplier for display: one decimal below 10, a whole number above. */
 const times = (x: number) => `${x >= 10 ? Math.round(x) : Math.round(x * 10) / 10}×`;
 const sonarEffect = (level: number) =>
-  `${meters(STATS.sonarRange[level])} m range, pings every ${STATS.sonarInterval[level]} s, readings last ${STATS.sonarLinger[level]} s`;
+  `${meters(STATS.sonarRange[level])}m range, pings every ${STATS.sonarInterval[level]}s, readings last ${STATS.sonarLinger[level]}s`;
 const sonarDrain = (level: number) =>
-  `Each ping uses ${meters(STATS.sonarPingCost[level])} m of driving`;
+  `Each ping uses ${meters(STATS.sonarPingCost[level])}m of driving`;
 const num = (n: number) => n.toLocaleString("en-US");
 const meters = (px: number) => num(Math.round(px / PX_PER_M));
-const perMinute = (perSecond: number) => `${meters(perSecond * 60)} m of driving per minute`;
+const perMinute = (perSecond: number) => `${meters(perSecond * 60)}m of driving per minute`;
 
 /** Each level's description is built from STATS, so changing a number there updates the shop everywhere. */
 // Level 0 is what a new sub starts with.
@@ -147,10 +149,11 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
       { zones: [4], shop: PALM },
     ],
     levels: [
-      { name: "Silver Shell", cost: 0, effect: `Safe to ${num(STATS.depthRating[0])} m` },
-      { name: "Graphite Steel", cost: 300, effect: `Safe to ${num(STATS.depthRating[1])} m` },
-      { name: "Rescue Orange", cost: 1100, effect: `Safe to ${num(STATS.depthRating[2])} m` },
-      { name: "Abyssal Black", cost: 3200, effect: `Safe to ${num(STATS.depthRating[3])} m` },
+      { name: "Silver Shell", cost: 0, effect: `Safe to ${num(STATS.depthRating[0])}m` },
+      { name: "Graphite Steel", cost: 300, effect: `Safe to ${num(STATS.depthRating[1])}m` },
+      { name: "Rescue Orange", cost: 1100, effect: `Safe to ${num(STATS.depthRating[2])}m` },
+      { name: "Abyssal Black", cost: 3200, effect: `Safe to ${num(STATS.depthRating[3])}m` },
+      { name: "Hadal Titanium", cost: 0, found: true, testOnly: true, effect: `Safe to ${num(STATS.depthRating[4])}m` },
     ],
   },
   oxygen: {
@@ -162,10 +165,11 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
       { zones: [3], shop: LAST_LIGHT },
     ],
     levels: [
-      { name: "Silver Tank", cost: 0, effect: `${STATS.oxygen[0]} seconds of air` },
-      { name: "Graphite Tank", cost: 250, effect: `${STATS.oxygen[1]} seconds of air` },
-      { name: "Orange Tank", cost: 900, effect: `${STATS.oxygen[2]} seconds of air` },
-      { name: "Black Tank", cost: 2000, effect: `${STATS.oxygen[3]} seconds of air` },
+      { name: "Silver Tank", cost: 0, effect: `${STATS.oxygen[0]}s of air` },
+      { name: "Graphite Tank", cost: 250, effect: `${STATS.oxygen[1]}s of air` },
+      { name: "Orange Tank", cost: 900, effect: `${STATS.oxygen[2]}s of air` },
+      { name: "Black Tank", cost: 2000, effect: `${STATS.oxygen[3]}s of air` },
+      { name: "Hadal Tank", cost: 0, found: true, testOnly: true, effect: `${STATS.oxygen[4]}s of air` },
     ],
   },
   battery: {
@@ -177,27 +181,27 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
       { zones: [4], shop: PALM },
     ],
     levels: [
-      { name: "Starter Cell", cost: 0, effect: `${meters(STATS.battery[0])} m of driving` },
+      { name: "Starter Cell", cost: 0, effect: `${meters(STATS.battery[0])}m of driving` },
       {
         name: "Twin Cells",
         cost: 200,
-        effect: `${times(STATS.battery[1] / STATS.battery[0])} range (${meters(STATS.battery[1])} m)`,
+        effect: `${times(STATS.battery[1] / STATS.battery[0])} range (${meters(STATS.battery[1])}m)`,
       },
       {
         name: "Triple Pack",
         cost: 650,
-        effect: `${times(STATS.battery[2] / STATS.battery[0])} range (${meters(STATS.battery[2])} m)`,
+        effect: `${times(STATS.battery[2] / STATS.battery[0])} range (${meters(STATS.battery[2])}m)`,
       },
       {
         name: "Gold Core",
         cost: 1800,
-        effect: `${times(STATS.battery[3] / STATS.battery[0])} range (${meters(STATS.battery[3])} m)`,
+        effect: `${times(STATS.battery[3] / STATS.battery[0])} range (${meters(STATS.battery[3])}m)`,
       },
       {
         name: "Fusion Core",
         cost: 0,
         found: true,
-        effect: `${times(STATS.battery[4] / STATS.battery[0])} range (${meters(STATS.battery[4])} m)`,
+        effect: `${times(STATS.battery[4] / STATS.battery[0])} range (${meters(STATS.battery[4])}m)`,
       },
     ],
   },
@@ -279,19 +283,20 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
       {
         name: "Amber Lamp",
         cost: 180,
-        effect: `Short yellow beam, ${meters(STATS.light[1]!.range)} m`,
+        effect: `Short yellow beam, ${meters(STATS.light[1]!.range)}m`,
+        perk: { text: "Spotlight unlocked", key: "L" },
         drain: `Lamp uses ${perMinute(STATS.lampDrain[1])}`,
       },
       {
         name: "White Floodlight",
         cost: 600,
-        effect: `Long white beam, ${meters(STATS.light[2]!.range)} m`,
+        effect: `Long white beam, ${meters(STATS.light[2]!.range)}m`,
         drain: `Lamp uses ${perMinute(STATS.lampDrain[2])}`,
       },
       {
         name: "White Beam",
         cost: 1600,
-        effect: `Long, wide white beam, ${meters(STATS.light[3]!.range)} m, plus a rear light`,
+        effect: `Long, wide white beam, ${meters(STATS.light[3]!.range)}m, plus a rear light`,
         drain: `Lamp uses ${perMinute(STATS.lampDrain[3])}`,
       },
     ],
@@ -306,17 +311,17 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
     ],
     levels: [
       { name: "No Sonar", cost: 0, effect: "Nothing detected" },
-      { name: "Basic Sonar", cost: 350, effect: `${sonarEffect(1)}. The ship detects valuable treasure below`, drain: sonarDrain(1) },
+      { name: "Basic Sonar", cost: 350, effect: `${sonarEffect(1)}. The ship detects valuable treasure below`, drain: sonarDrain(1), perk: { text: "Sonar unlocked", key: "O" } },
       {
         name: "Long-Range Sonar",
         cost: 1000,
-        effect: `${sonarEffect(2)}. The ship estimates the sea floor depth to ${num(STATS.sounderLimit[2])} m`,
+        effect: `${sonarEffect(2)}. The ship estimates the sea floor depth to ${num(STATS.sounderLimit[2])}m`,
         drain: sonarDrain(2),
       },
       {
         name: "Deep Array",
         cost: 2600,
-        effect: `${sonarEffect(3)}. Stop the ship to read the exact depth, to ${num(STATS.sounderLimit[3])} m`,
+        effect: `${sonarEffect(3)}. Stop the ship to read the exact depth, to ${num(STATS.sounderLimit[3])}m`,
         drain: sonarDrain(3),
       },
     ],
@@ -396,3 +401,6 @@ export const GEAR = {
       "Turns seawater into fresh water, then splits it into oxygen, so you never run out of air below the surface. It runs on the battery: when the battery is empty, you are back to your tank.",
   },
 };
+
+/** The highest level a player can get in the game. */
+export const topLevel = (id: UpgradeId) => UPGRADES[id].levels.filter((l) => !l.testOnly).length - 1;

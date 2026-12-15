@@ -100,6 +100,10 @@ export interface ZoneDef {
   dockZoom?: number;
   /** A lone blue tang and clownfish roam the whole zone together, an Easter egg. */
   fishFriends?: boolean;
+  /** Crabs on the floors, walls and ceilings of the zone's caves. */
+  caveCrabs?: number;
+  /** A dense patch of `count` crabs within `half` px of x. */
+  crabPocket?: { x: number; half: number; count: number };
   /** A Sunken Idol may turn up in one of this zone's cave chambers, rolled once per game. */
   caveIdol?: boolean;
   /** Junk on the sea floor at fixed spots; clearing all of it earns the zone's clean-up achievement. */
@@ -213,6 +217,7 @@ const TRENCH_FLOOR = [...TRENCH_FLOOR_ORIGINAL.slice(0, 42), ...TRENCH_SHELF, ..
 export const ZONES: ZoneDef[] = [
   {
     name: 'Sunny Shallows',
+    caveCrabs: 14,
     farScenery: true,
     farIslandsAt: [3400],
     farShipAt: 1800,
@@ -314,6 +319,7 @@ export const ZONES: ZoneDef[] = [
   },
   {
     name: 'Coral Gardens',
+    caveCrabs: 14,
     farScenery: true,
     map: { x: 92, y: 110 },
     width: 9500,
@@ -412,6 +418,7 @@ export const ZONES: ZoneDef[] = [
   },
   {
     name: 'Kelp Canyons',
+    caveCrabs: 16,
     baseZoom: 0.95,
     map: { x: 175, y: 55 },
     width: 11340,
@@ -424,6 +431,7 @@ export const ZONES: ZoneDef[] = [
     items: 40,
     trash: 12,
     trashAward: 'Kelp Custodian',
+    crabPocket: { x: 9400, half: 320, count: 18 },
     creatures: [
       { kind: 'fish', count: 10, minDepth: 5, maxDepth: 250 },
       { kind: 'crab', count: 12, minDepth: 5, maxDepth: 3999 },
@@ -486,6 +494,7 @@ export const ZONES: ZoneDef[] = [
   },
   {
     name: 'Midnight Trench',
+    caveCrabs: 20,
     baseZoom: 0.92,
     islandWidth: 1,
     map: { x: 175, y: 150 },
@@ -499,6 +508,7 @@ export const ZONES: ZoneDef[] = [
     trash: 18,
     trashAward: 'Deep Cleaner',
     fishFriends: true,
+    crabPocket: { x: 9700, half: 350, count: 24 },
     floorLoot: [{ kind: 'diamond', count: 2 }],
     caveIdol: true,
     creatures: [
@@ -562,6 +572,7 @@ export const ZONES: ZoneDef[] = [
   },
   {
     name: 'Abyssal Plains',
+    caveCrabs: 18,
     baseZoom: 0.9,
     islandWidth: 1,
     map: { x: 255, y: 110 },
@@ -569,6 +580,7 @@ export const ZONES: ZoneDef[] = [
     layoutWidth: 44100,
     stretch: { at: TRENCH_AT, by: TRENCH_ADD, savedMap: { widths: [44100, 54300], rows: 494 } },
     chop: { from: 25000, full: 34000 },
+    crabPocket: { x: 17500, half: 400, count: 30 },
     clearSky: [21000, 24000],
     floor: ABYSSAL_FLOOR,
     sky: ['#9FB8E6', '#E6EEFF'],

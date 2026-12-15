@@ -60,6 +60,14 @@ const SHIP_TIERS = [
     accent: '#F28C28',
     text: '#F0F3F8',
   },
+  {
+    hull: '#3B3A78',
+    shade: '#2D2C62',
+    deck: '#232250',
+    dark: '#17163A',
+    accent: '#F2C14E',
+    text: '#FFF1C9',
+  },
 ];
 
 const GLASS = '#A8E1F2';
@@ -124,8 +132,8 @@ function drawShipSnow(ctx: CanvasRenderingContext2D) {
   ctx.restore();
 }
 
-export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -1 = 1, night = 0, tier = 0, oxygen = 0, alert = 0, prop = 0, propLevel = 0, skin: SkinId = 'standard', snow = false, sonar = 0) {
-  if (skin === 'sm13') return drawIronShip(ctx, t, facing, night, oxygen, alert, prop, propLevel, sonar);
+export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -1 = 1, night = 0, tier = 0, oxygen = 0, alert = 0, prop = 0, propLevel = 0, skin: SkinId = 'standard', snow = false, sonar = 0, lamps = 1) {
+  if (skin === 'sm13') return drawIronShip(ctx, t, facing, night, oxygen, alert, prop, propLevel, sonar, lamps);
   const c = SHIP_TIERS[tier];
   const gate = skin === 'oceangate';
   const cabin = gate ? { hull: '#E9EDF2', deck: '#D3DAE3' } : { hull: c.hull, deck: c.deck };
@@ -239,11 +247,11 @@ export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -
     ctx.fillStyle = c.dark;
     rrect(ctx, l.x - 5, l.y - 5, 10, 8, 3);
     ctx.fill();
-    ctx.fillStyle = night > 0.3 ? '#FFF6D8' : '#8A93A3';
+    ctx.fillStyle = lamps > 0.5 && night > 0.3 ? '#FFF6D8' : '#8A93A3';
     ctx.beginPath();
     ctx.arc(l.x + l.dir * 2, l.y - 1, 2.5, 0, Math.PI * 2);
     ctx.fill();
-    if (night > 0) glow(ctx, l.x + l.dir * 2, l.y - 1, 26, 0.6 * night);
+    if (lamps * night > 0) glow(ctx, l.x + l.dir * 2, l.y - 1, 26, 0.6 * night * lamps);
   }
 
   if (night > 0) {
@@ -414,7 +422,7 @@ function sandY(x: number) {
   return at((lo + hi) / 2, 1);
 }
 
-export function drawIsland(ctx: CanvasRenderingContext2D, t: number, name: string, night = 0, width = ISLAND_WIDTH) {
+export function drawIsland(ctx: CanvasRenderingContext2D, t: number, name: string, night = 0, width = ISLAND_WIDTH, labelled = true) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   const d = (c: string) => (night > 0 ? mixColor(c, '#0B1430', night * 0.55) : c);
@@ -520,6 +528,7 @@ export function drawIsland(ctx: CanvasRenderingContext2D, t: number, name: strin
   }
   if (!small || only === 0) drawShopHut(ctx, d, glass);
 
+  if (!labelled) return;
   ctx.font = '700 22px Fredoka, Nunito, sans-serif';
   ctx.textAlign = 'center';
   ctx.lineWidth = 6;
@@ -1066,14 +1075,14 @@ export function drawBuoy(ctx: CanvasRenderingContext2D, t: number, label: string
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(-16, -16, 32, 8);
   ctx.restore();
+  if (!label) return;
   ctx.font = '700 16px Fredoka, Nunito, sans-serif';
   ctx.textAlign = 'center';
   ctx.lineWidth = 5;
   ctx.strokeStyle = 'rgba(20,36,90,0.85)';
-  const text = dir > 0 ? `${label} →` : `← ${label}`;
-  ctx.strokeText(text, 0, -96);
+  ctx.strokeText(label, 0, -96);
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillText(text, 0, -96);
+  ctx.fillText(label, 0, -96);
   ctx.textAlign = 'left';
 }
 

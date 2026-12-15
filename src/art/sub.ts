@@ -23,6 +23,7 @@ const PLATING: Plating[] = [
   { body: '#7C8594', cabin: '#4F5764', band: '#2AA6C9', tower: '#98A1AF', shade: '#656D7B' },
   { body: '#F39A3D', cabin: '#C96A1B', band: '#7A4A1E', tower: '#F7B568', shade: '#DC7F25' },
   { body: '#2A2D35', cabin: '#14161B', band: '#F28C28', tower: '#3E434F', shade: '#1D2026' },
+  { body: '#3B3A78', cabin: '#232250', band: '#F2C14E', tower: '#5654A0', shade: '#2D2C62' },
 ];
 
 const GLASS = '#A8E1F2';
@@ -71,6 +72,8 @@ export const rearLampFor = (skin: SkinId, cargo: number) => (skin === 'ulysses' 
 export const COCKPIT = { x: 42, y: 0 };
 /** Where the OceanGate skin's top thruster blows its bubbles from, in the sub's local space. */
 export const GATE_THRUSTER_BUBBLES = { x: 4, y: -22 };
+/** Top of the electrolysis box, in the sub's local space. */
+export const ELECTROLYSIS_VENT = { x: 28, y: -32 };
 /** The OceanGate nose's glass sphere: only the part past the flat face at x = 59 shows. */
 const GATE_ORB = { x: 55.4, y: 0, r: 7 };
 /** The capsule skin's small D-shaped viewport in its dome. */
@@ -477,7 +480,7 @@ function drawCapsuleHull(ctx: CanvasRenderingContext2D, p: Plating, stretch: num
       }
     }
   }
-  if (level === 3) {
+  if (level >= 3) {
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     for (const y of [-7, 0, 7]) {
       ctx.beginPath();
@@ -927,6 +930,7 @@ const TANKS = [
   { fill: '#8C95A3', shine: '#B4BCC8', cap: '#5E6674', stripe: '#E5484D', mark: '#25304A' },
   { fill: '#F28C28', shine: '#FFC47F', cap: '#B8631A', stripe: '#7A3A10', mark: '#4A2408' },
   { fill: '#22252C', shine: '#424858', cap: '#4A505E', stripe: '#F28C28', mark: '#E8EDF5' },
+  { fill: '#3B3A78', shine: '#6E6CC0', cap: '#232250', stripe: '#F2C14E', mark: '#F2C14E' },
 ];
 
 function drawTank(ctx: CanvasRenderingContext2D, level: number, p: Plating, look?: typeof BLUE_TANK) {
@@ -949,8 +953,10 @@ export function drawTankShape(ctx: CanvasRenderingContext2D, level: number, band
   rrect(ctx, -50, -34, 30, 15, 7.5);
   ctx.clip();
   ctx.fillStyle = tank.stripe;
-  if (level === 3) ctx.fillRect(-50, -23, 30, 2.5);
-  else for (let i = 0; i <= level; i++) ctx.fillRect(-48 + i * 3, -34, 2, 15);
+  if (level >= 3) {
+    ctx.fillRect(-50, -23, 30, 2.5);
+    if (level === 4) ctx.fillRect(-50, -31.5, 30, 1.5);
+  } else for (let i = 0; i <= level; i++) ctx.fillRect(-48 + i * 3, -34, 2, 15);
   ctx.restore();
   ctx.fillStyle = band;
   ctx.fillRect(-28, -35, 3, 17);
@@ -1029,7 +1035,17 @@ function drawPlatingDetail(ctx: CanvasRenderingContext2D, level: number, p: Plat
       }
     }
   }
-  if (level === 3) {
+  if (level === 4) {
+    ctx.strokeStyle = p.band;
+    ctx.lineWidth = 2.5;
+    for (const x of [-42 - stretch, 34]) {
+      ctx.beginPath();
+      ctx.moveTo(x, -20);
+      ctx.lineTo(x, 20);
+      ctx.stroke();
+    }
+  }
+  if (level >= 3) {
     ctx.shadowColor = p.band;
     ctx.shadowBlur = 10 + Math.sin(t * 2) * 4;
     ctx.fillStyle = p.band;

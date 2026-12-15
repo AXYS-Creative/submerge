@@ -1,5 +1,5 @@
 import { canWriteSlot, slot, slotKey } from './players';
-import { GEAR, TRASH_GIFTS, UPGRADES, UPGRADE_ORDER, type Loadout, type UpgradeId } from '../data/upgrades';
+import { GEAR, TRASH_GIFTS, UPGRADES, topLevel, UPGRADE_ORDER, type Loadout, type UpgradeId } from '../data/upgrades';
 import { SKINS, HIDDEN_SKINS, type SkinId } from '../data/skins';
 import { ITEM_KINDS, type ItemKind } from '../data/items';
 import { ZONES, VESSEL_ICE } from '../data/zones';
@@ -73,6 +73,8 @@ export interface SaveData {
   radio: boolean;
   /** Whether the one-time pointer at the trash tracker has been shown. */
   trashTip: boolean;
+  /** Whether the one-time pause at half oxygen has been shown. */
+  airTip: boolean;
   /** Owned gear the player has switched off in settings. */
   gearOff: Partial<Record<GearToggle, true>>;
   /** How many of the carried oxygen candles are switched off in settings. */
@@ -88,7 +90,7 @@ export function allAchievementsEarned(s: SaveData) {
 /** Whether every upgrade is maxed and every piece of gear is owned, including the candles and dive weights. */
 export function fullyUpgraded(s: SaveData) {
   return (
-    UPGRADE_ORDER.every((id) => s.upgrades[id] >= UPGRADES[id].levels.length - 1) &&
+    UPGRADE_ORDER.every((id) => s.upgrades[id] >= topLevel(id)) &&
     s.candles >= GEAR.candles.max &&
     s.scrubbers &&
     s.electrolysis &&
@@ -133,6 +135,7 @@ export function newSave(difficulty: Difficulty = 'challenge'): SaveData {
     candleClaimed: [],
     radio: false,
     trashTip: false,
+    airTip: false,
     gearOff: {},
     candlesOff: 0,
     stats: { dives: 0, earned: 0, deepest: 0, deaths: 0 },
@@ -226,6 +229,7 @@ export function sanitize(raw: any): SaveData | null {
     : [0, 2].filter((z) => s.achievements.includes(`trash-${z}`) && s.candles >= z + 1);
   s.radio = raw.radio === true;
   s.trashTip = raw.trashTip === true || Object.values(s.trash).some((l) => l.length > 0);
+  s.airTip = raw.airTip === true || (raw.airTip === undefined && num(raw.stats?.dives, 0, 1e9, 0) > 0);
   s.candlesOff = Math.floor(num(raw.candlesOff, 0, GEAR.candles.max, 0));
   for (const id of GEAR_TOGGLES) if (raw.gearOff?.[id] === true) s.gearOff[id] = true;
   s.stats.dives = Math.floor(num(raw.stats?.dives, 0, 1e9, 0));

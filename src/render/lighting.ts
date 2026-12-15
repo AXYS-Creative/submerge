@@ -11,6 +11,8 @@ export interface Light {
   a?: number;
   /** Set for the submarine's own lights, which also hide the sonar's terrain outline. */
   sub?: boolean;
+  /** Set for the glow around the whole hull, the only one of the sub's lights that reaches crabs sitting on it. */
+  hull?: boolean;
 }
 
 export interface WorldTransform {
@@ -97,6 +99,15 @@ export class Lighting {
   }
 
   render(main: CanvasRenderingContext2D, tf: WorldTransform, startPx: number, fullPx: number, lights: Light[], night = 0, rgb = '3,7,24', maxDark = 1) {
+    const layer = this.paint(tf, startPx, fullPx, lights, night, rgb, maxDark);
+    main.save();
+    main.setTransform(1, 0, 0, 1, 0, 0);
+    main.drawImage(layer, 0, 0, main.canvas.width, main.canvas.height);
+    main.restore();
+  }
+
+  /** The darkness layer alone, covering the whole screen; valid until the next call. */
+  paint(tf: WorldTransform, startPx: number, fullPx: number, lights: Light[], night = 0, rgb = '3,7,24', maxDark = 1) {
     const c = this.ctx;
     c.globalCompositeOperation = 'source-over';
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -114,11 +125,7 @@ export class Lighting {
     c.fillRect(tf.left - 50, y0, tf.w + 100, tf.top + tf.h + 50 - y0);
 
     punchLights(c, lights);
-
-    main.save();
-    main.setTransform(1, 0, 0, 1, 0, 0);
-    main.drawImage(this.canvas, 0, 0, main.canvas.width, main.canvas.height);
-    main.restore();
+    return this.canvas;
   }
 }
 

@@ -63,7 +63,6 @@ const FILES = {
   woman1Greet3: ["sound-shop-woman-1-greet-3.m4a"],
   woman1Bye1: ["sound-shop-woman-1-bye-1.m4a"],
   woman1Bye2: ["sound-shop-woman-1-bye-2.m4a"],
-  woman1Bye3: ["sound-shop-woman-1-bye-3.m4a"],
   woman2Greet1: ["sound-shop-woman-2-greet-1.m4a"],
   woman2Greet2: ["sound-shop-woman-2-greet-2.m4a"],
   woman2Return: ["sound-shop-woman-2-greet-return.m4a"],
@@ -111,7 +110,7 @@ const KEEPER_VOICES: Record<string, { greet: Sound[]; back?: Sound[]; bye: Sound
   man1: { greet: ["man1Greet1", "man1Greet2"], bye: ["man1Bye1", "man1Bye2", "man1Bye3"], buy: ["man1Buy1", "man1Buy2", "man1Buy3"], strum: true },
   man2: { greet: ["man2Greet1"], bye: ["man2Bye1"], buy: ["man2Buy1"] },
   man3: { greet: ["man3Greet1", "man3Greet2"], bye: ["man3Bye1", "man3Bye2"], buy: ["man3Buy1", "man3Buy2"] },
-  woman1: { greet: ["woman1Greet1", "woman1Greet2", "woman1Greet3"], bye: ["woman1Bye1", "woman1Bye2", "woman1Bye3"] },
+  woman1: { greet: ["woman1Greet1", "woman1Greet2", "woman1Greet3"], bye: ["woman1Bye1", "woman1Bye2"] },
   woman2: { greet: ["woman2Greet1", "woman2Greet2"], back: ["woman2Return"], bye: ["woman2Bye1", "woman2Bye2", "woman2Bye3"], buy: ["woman2Buy1", "woman2Buy2"] },
 };
 const SHOP_KEPT: Sound[] = ["chime1", "menuTick", "invalid"];
@@ -182,7 +181,6 @@ const VOLUME: Record<Sound, number> = {
   woman1Greet3: 0.45,
   woman1Bye1: 0.9,
   woman1Bye2: 0.25,
-  woman1Bye3: 0.25,
   woman2Greet1: 1.35,
   woman2Greet2: 1.27,
   woman2Return: 1.5,
@@ -799,7 +797,7 @@ export class AudioManager {
   }
 
   /** `echo` is for sounds made in the open air of a cave, so they also skip the underwater muffling. */
-  play(name: Sound, volume = 1, pan = 0, rate = 1, delay = 0, echo = false) {
+  play(name: Sound, volume = 1, pan = 0, rate = 1, delay = 0, echo = false, fadeAt = 0) {
     const buf = this.buffers.get(name);
     if (!this.ctx || !this.master || !buf) return;
     const src = this.ctx.createBufferSource();
@@ -832,6 +830,17 @@ export class AudioManager {
     voices.add(src);
     src.onended = () => voices.delete(src);
     src.start(this.ctx.currentTime + delay);
+    if (fadeAt) {
+      const at = this.ctx.currentTime + delay + fadeAt;
+      gain.gain.setValueAtTime(gain.gain.value, at);
+      gain.gain.setTargetAtTime(0, at, 0.04);
+      src.stop(at + 0.25);
+    }
+  }
+
+  /** The spotlight switch above water: quicker and higher, with the file's echo tail cut off. */
+  shipLightSwitch() {
+    this.play("lightSwitch", 1, 0, 1.3, 0, false, 0.26);
   }
 
   /** Plays the low-battery beeping once, cut off after 2 seconds. */

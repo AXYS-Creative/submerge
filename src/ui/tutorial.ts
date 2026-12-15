@@ -282,7 +282,7 @@ const PAGES: Page[] = [
     },
   },
   {
-    title: "Watch your dials",
+    title: "Watch your gauges",
     hud: true,
     body: (touch) =>
       `Keep an eye on your gauges. Air runs down while you dive, so surface anywhere to refill it. Battery drains as you move and use lights; if it dies, ${touch ? `tap the pulsing ${tap("Crank")} button` : `mash ${key("U")} and ${key("I")}`} ${touch ? "repeatedly" : "back and forth"} to power the sub yourself. The depth meter shows how deep you are and how deep your hull is safe to. Go past it and the sub is crushed.`,
@@ -477,7 +477,7 @@ const PAGES: Page[] = [
       sky(ctx, horizon);
       clouds(ctx, horizon, 1, 0, t);
       water(ctx, horizon);
-      stage(ctx, 540, horizon, 0.7, () => drawBuoy(ctx, t, "Next zone", 1));
+      stage(ctx, 540, horizon, 0.7, () => drawBuoy(ctx, t, "Next zone →", 1));
       stage(ctx, 220 + Math.sin(t * 0.5) * 30, horizon, 0.5, () => {
         ctx.translate(0, Math.sin(t * 2) * 2);
         shipWithSub(ctx, t, 1, 1, true);

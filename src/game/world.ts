@@ -5,6 +5,7 @@ import { CREATURES, type CreatureKind, isSchoolFish, isReefFish, WALKERS, type W
 import { MONSTER_TRAIL, PX_PER_M, SCENERY_DENSITY } from '../config';
 import { BONE_KINDS, BONE_WEIGHTS, type BoneKind } from '../art/bones';
 import { clamp, money, mulberry32, rand, type Rng } from '../util';
+import { cling } from './crawl';
 import { CATALOG } from '../data/catalog';
 import { createWreckFx } from './wreckfx';
 import { shelfContains } from '../art/polar';
@@ -298,6 +299,10 @@ export interface Creature {
   stride?: number;
   gait?: number;
   alarm?: number;
+  /** The game time before which a crab will not grab the sub again. */
+  grabAfter?: number;
+  /** Set on a crab holding on to cave rock: the way out from the surface it is on. */
+  crawl?: { nx: number; ny: number };
   /** Seconds before the white whale can lunge again. */
   lungeWait?: number;
   /** Seconds until a sperm whale's next dive. */
@@ -437,7 +442,7 @@ export class World {
 
     this.buildDeco(layout);
     if (this.def.portalStone) this.stone = { x: this.def.portalStone.x, y: this.floorAt(this.def.portalStone.x) - 15 };
-    this.placeTrash(cleared);
+    this.placeTrash();
     for (let i = 0; i < this.def.items; i++) {
       const it = this.blankItem();
       it.cave = FLOOR_SLOT + i;
@@ -454,6 +459,7 @@ export class World {
         if (kind === 'chest' && it.alive) this.coinBeside(it, WRECK_COIN_SLOT + 200 + extra, false, taken);
       }
     }
+    for (const it of this.items) if (it.trash !== undefined && cleared.includes(it.trash)) it.alive = false;
     for (const it of this.items) if (it.cave !== undefined && it.cave >= FLOOR_SLOT && (taken.includes(it.cave) || (it.cave < CAVE_COIN_SLOT && this.scarceCoin(it.kind, it.cave)))) it.alive = false;
     this.placeCaveLoot(taken);
     if (this.def.caveIdol) this.placeCaveIdol(mulberry32((lootSeed ^ (index * 15485863)) >>> 0), taken);
@@ -490,6 +496,8 @@ export class World {
     }
     this.spawnLeviathan();
     if (this.def.fishFriends) this.spawnFriends();
+    if (this.def.crabPocket) this.spawnCrabPocket(this.def.crabPocket);
+    if (this.def.caveCrabs) this.spawnCaveCrabs(this.def.caveCrabs);
     if (salvage?.zone === index) this.placeSalvage(salvage);
     if (this.def.catalog) this.buildCatalog();
   }
@@ -683,6 +691,18 @@ export class World {
   private mouthMemo = new Map<number, boolean>();
 
   /** True when something resting at (x, y) sits on the sea floor line right where a tunnel breaks through it, over the hole instead of on rock. */
+  /** `caveSolid` for points within `reach` px of (x, y), checking only the rock cut nearby. */
+  solidNear(x: number, y: number, reach: number) {
+    const near = this.caveBlobs.filter((b) => Math.abs(b.x - x) < b.r + reach && Math.abs(b.y - y) < b.r + reach);
+    return (px: number, py: number) => {
+      if (this.iceSolid(px, py)) return true;
+      if (py <= this.floorAt(px)) return false;
+      if (!this.inCave(px)) return true;
+      if (this.abyss && py > this.abyssTop(px) && py <= this.abyssBottom(px)) return false;
+      return !near.some((b) => (px - b.x) ** 2 + (py - b.y) ** 2 < b.r * b.r);
+    };
+  }
+
   atMouth(x: number, y: number): boolean {
     const key = Math.round(x) * 100003 + Math.round(y);
     let hit = this.mouthMemo.get(key);
@@ -1167,8 +1187,8 @@ export class World {
     }
   }
 
-  /** Lays the zone's junk at the same spots every time, skipping the ones already cleared. */
-  private placeTrash(cleared: number[]) {
+  /** Lays the zone's junk at the same spots every time; cleared ones are removed after loot is placed so they don't shift it. */
+  private placeTrash() {
     const r = mulberry32(this.index * 6007 + 31);
     const kinds = ITEM_KINDS.filter((k) => ITEMS[k].trash && !ITEMS[k].cargo);
     const xs: number[] = [];
@@ -1190,7 +1210,7 @@ export class World {
         it.x = x;
         this.dropTrash(it, floor, r);
         it.trash = this.trashTotal++;
-        it.alive = !cleared.includes(it.trash);
+        it.alive = true;
         this.items.push(it);
         xs.push(x);
         break;
@@ -1216,7 +1236,7 @@ export class World {
           it.x = x;
           this.dropTrash(it, floor, r);
           it.trash = this.trashTotal++;
-          it.alive = !cleared.includes(it.trash);
+          it.alive = true;
           this.items.push(it);
           xs.push(x);
           placed++;
@@ -1430,6 +1450,48 @@ export class World {
     });
     const dory = make('bluetang', 0, {});
     this.creatures.push(dory, make('clownfish', -heading * 36, { lead: dory }));
+  }
+
+  /** Scatters crabs over the floors, walls and ceilings of the zone's caves. */
+  private spawnCaveCrabs(count: number) {
+    const r = this.rng;
+    const placed: Creature[] = [];
+    for (let tries = 0; placed.length < count && tries < count * 40 && this.caveBlobs.length; tries++) {
+      const b = this.caveBlobs[Math.floor(r() * this.caveBlobs.length)];
+      const a = r() * Math.PI * 2;
+      const solid = this.solidNear(b.x, b.y, b.r * 2);
+      let d = 0;
+      while (d < b.r * 2 && !solid(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d)) d += 4;
+      const x = b.x + Math.cos(a) * d;
+      const y = b.y + Math.sin(a) * d;
+      // only rock well below the sea floor is cave wall
+      if (d >= b.r * 2 || !this.inCave(x) || y < this.floorAt(x) + 60) continue;
+      if (placed.some((o) => Math.hypot(o.x - x, o.y - y) < 200)) continue;
+      const facing = r() < 0.5 ? 1 : -1;
+      const crab: Creature = {
+        kind: 'crab', x, y, vx: 0, vy: 0, facing, heading: facing, angle: -Math.PI / 2, homeY: y, minY: 0, maxY: 3999 * PX_PER_M,
+        speed: 0, state: 'idle', dying: 0, timer: rand(r, 0, 2), phase: r() * 10, tint: r(), nextDive: 0, plan: null,
+      };
+      if (!cling(crab, this, x, y)) continue;
+      placed.push(crab);
+      this.creatures.push(crab);
+    }
+  }
+
+  private spawnCrabPocket({ x: at, half, count }: NonNullable<ZoneDef['crabPocket']>) {
+    const r = this.rng;
+    const maxDepth = 3999;
+    for (let i = 0, tries = 0; i < count && tries < count * 10; tries++) {
+      const x = at + rand(r, -half, half);
+      if (!this.crabGround(x, maxDepth, WALKERS.crab!)) continue;
+      const y = this.floorAt(x) - 20;
+      const facing = r() < 0.5 ? 1 : -1;
+      this.creatures.push({
+        kind: 'crab', x, y, vx: 0, vy: 0, facing, heading: facing, angle: -Math.PI / 2, homeY: y, minY: 0, maxY: maxDepth * PX_PER_M,
+        speed: 0, state: 'idle', dying: 0, timer: rand(r, 0, 2), phase: r() * 10, tint: r(), beat: [at - half, at + half], nextDive: 0, plan: null,
+      });
+      i++;
+    }
   }
 
   /** Whether a crab can stand at x: gentle open sea floor, not too deep and not over a cave mouth. */

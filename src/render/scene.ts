@@ -22,7 +22,7 @@ import { drawShip, drawIsland, dockPoles, drawCloud, cloudShape, drawBuoy, drawP
 import { drawRig, drawRigGlow, RIG_LAMPS, RIG_REACH, RIG_RISER } from '../art/rig';
 import { BACKGROUND_KINDS, CREATURE_EXTENT, anglerRelSize } from '../data/creatures';
 import { drawCreature, drawLureBulb, anglerLure, lureGlow, leviathanGlows, drawLeviathanGlows } from '../art/creatures';
-import { drawItem, drawSparkle } from '../art/items';
+import { drawItem, drawSparkle, drawStink } from '../art/items';
 import { drawRainFall, drawRainRipples, drawSnowFall } from './weather';
 import { drawPolarSky, drawPolarUnder, drawPolarFloes, drawPolarGiant, clipToGiant, drawShelf, drawShelfFar, clipOutsideShelf, drawShelfSplash } from '../art/polar';
 import { waveY, swellY, chopAt, setSea, mixColor, lerp, clamp, wrapBubble } from '../util';
@@ -30,6 +30,7 @@ import { BACK_LAYERS, type AirPocket } from '../game/world';
 import { daylight, moonPhase } from './daylight';
 import { drawStars, drawShootingStar, drawAirplane, drawMoon, MOON_RADIUS } from './nightSky';
 import { lightCover, type Light } from './lighting';
+import { FrontLayer } from './frontLayer';
 
 const WRECK_EXTENT: Record<WreckKind, number> = { sloop: 220, galleon: 440, containers: 340, freighter: 1700, titanic: 1500 };
 const DIM_W = 640;
@@ -174,11 +175,15 @@ function drawFarIslands(ctx: CanvasRenderingContext2D, from: number, to: number,
     if (!fixed && farRand(i, 1) < 0.2) continue;
     const x = fixed ? fixed[i] + shift : i * FAR_SPACING + (farRand(i, 2) - 0.5) * 1200 + shift;
     const w = 22 + farRand(i, 3) * 14;
-    const ground = (dx: number) => 2 - 10 * Math.pow(Math.max(0, 1 - (dx / w) * (dx / w)), 0.6);
+    const reach = w * 1.5;
+    const ground = (dx: number) => {
+      const u = Math.min(1, Math.abs(dx) / reach);
+      return 5 - 14 * Math.pow(1 - u * u, 1.2) + Math.sin(dx * 0.45 + i) * 1.1 * Math.sin(Math.PI * u);
+    };
     ctx.beginPath();
-    ctx.moveTo(x - w, 16);
-    for (let dx = -w; dx <= w; dx += w / 12) ctx.lineTo(x + dx, ground(dx));
-    ctx.lineTo(x + w, 16);
+    ctx.moveTo(x - reach, 16);
+    for (let n = -16; n <= 16; n++) ctx.lineTo(x + (n / 16) * reach, ground((n / 16) * reach));
+    ctx.lineTo(x + reach, 16);
     ctx.closePath();
     ctx.fill();
     const trees = 2 + Math.floor(farRand(i, 4) * 3);
@@ -214,6 +219,20 @@ function drawFarIslands(ctx: CanvasRenderingContext2D, from: number, to: number,
 /** How far the distant coast is raised above the waterline. */
 const FAR_COAST_LIFT = 9;
 
+/** How long the distant coast takes to slope down into the sea, and how far under the waterline it ends. */
+const FAR_SHORE_RUN = 170;
+const FAR_SHORE_FOOT = 15;
+
+function shoreY(x: number, end: number, y: number, seed: number) {
+  const d = end - x;
+  const k = clamp(d / FAR_SHORE_RUN, 0, 1);
+  const bumps = (Math.sin(d * 0.09 + seed) * 2.2 + Math.sin(d * 0.23 + seed * 2) * 1.3) * Math.sin(Math.PI * k);
+  return FAR_SHORE_FOOT + (y - FAR_SHORE_FOOT) * k + bumps;
+}
+
+/** A distant light's brightness, shimmering quickly between half and full, each on its own beat. */
+const shimmer = (t: number, k: number) => 0.75 + 0.25 * Math.sin(t * (7 + farRand(k, 61) * 5) + farRand(k, 62) * Math.PI * 2);
+
 /** A hazy continent on the horizon running west from `edge`, with a lighthouse on a headland whose beam turns. */
 function drawFarCoast(ctx: CanvasRenderingContext2D, edge: number, t: number, color: string, farColor: string, night: number) {
   ctx.save();
@@ -226,8 +245,8 @@ function drawFarCoast(ctx: CanvasRenderingContext2D, edge: number, t: number, co
       const k = (to - x) / step;
       const fade = Math.min(1, (x - from) / 500);
       const rise = Math.min(1, (to - x) / 160 + 0.1);
-      const h = (0.5 + 0.5 * Math.sin(k * 0.21 + seed) * Math.sin(k * 0.067 + seed * 2.3)) * amp + farRand(Math.floor(k), seed) * amp * 0.25;
-      ctx.lineTo(x, 2 - (base + h) * rise * (0.55 + 0.45 * fade));
+      const h = (0.5 + 0.5 * Math.sin(k * 0.21 + seed) * Math.sin(k * 0.067 + seed * 2.3)) * amp + farRand(Math.round(k), seed) * amp * 0.25;
+      ctx.lineTo(x, shoreY(x, to, 2 - (base + h) * rise * (0.55 + 0.45 * fade), seed));
     }
     ctx.lineTo(from, 32);
     ctx.closePath();
@@ -242,32 +261,34 @@ function drawFarCoast(ctx: CanvasRenderingContext2D, edge: number, t: number, co
     ctx.fillStyle = fill;
     ctx.beginPath();
     ctx.moveTo(edge - 4200, 32);
-    for (let x = edge - 4200; x <= edge; x += 10) ctx.lineTo(x, 2 - massifH(height, start, span, seed, edge - x));
+    for (let x = edge - 4200; x <= edge; x += 10) ctx.lineTo(x, shoreY(x, edge, 2 - massifH(height, start, span, seed, edge - x), seed));
     ctx.lineTo(edge, 32);
     ctx.closePath();
     ctx.fill();
   };
-  const towns = (height: number, start: number, span: number, seed: number, salt: number) => {
+  const towns = (height: number, start: number, span: number, seed: number, salt: number, low: number) => {
     if (night < 0.05) return;
-    for (let k = 0; k < 28; k++) {
-      if (farRand(k, salt) < 0.42) continue;
-      const d = 520 + k * 130 + (farRand(k, salt + 1) - 0.5) * 80;
-      const count = 3 + Math.floor(farRand(k, salt + 2) * 6);
+    for (let k = 0; k < 60; k++) {
+      if (farRand(k, salt) < 0.12) continue;
+      const d = 470 + k * 62 + (farRand(k, salt + 1) - 0.5) * 40;
+      const count = 7 + Math.floor(farRand(k, salt + 2) * 9);
+      const level = low + farRand(k, salt + 3) * 0.4;
       for (let n = 0; n < count; n++) {
-        const dd = d + (farRand(k * 17 + n, salt + 3) - 0.5) * 70;
+        const dd = d + (farRand(k * 17 + n, salt + 4) - 0.5) * 48;
         const top = massifH(height, start, span, seed, dd);
         if (top < 10) continue;
-        const y = 2 - top * (0.1 + farRand(k * 17 + n, salt + 4) * 0.55);
-        const twinkle = 0.75 + 0.25 * Math.sin(t * 1.3 + k * 7 + n * 3);
-        ctx.fillStyle = `rgba(255,214,130,${0.85 * night * twinkle})`;
-        ctx.fillRect(edge - dd, y, 1, 1);
+        const y = 2 - top * (level + (farRand(k * 17 + n, salt + 5) - 0.5) * 0.16);
+        ctx.globalAlpha = shimmer(t, k * 17 + n);
+        ctx.fillStyle = `rgba(255,200,80,${night})`;
+        ctx.fillRect(edge - dd, y, 1.7, 1.7);
       }
     }
+    ctx.globalAlpha = 1;
   };
   massif(175, 380, 650, 0.6, farColor);
-  towns(175, 380, 650, 0.6, 50);
+  towns(175, 380, 650, 0.6, 50, 0.42);
   massif(105, 450, 560, 2.4, mixColor(farColor, color, 0.45));
-  towns(105, 450, 560, 2.4, 70);
+  towns(105, 450, 560, 2.4, 70, 0.14);
   ridge(4, 26, 18, 1.7, farColor, edge - 4200, edge + 40);
   ridge(1, 11, 14, 4.1, color, edge - 4200, edge - 30);
 
@@ -313,13 +334,17 @@ function drawFarCoast(ctx: CanvasRenderingContext2D, edge: number, t: number, co
       ctx.fillRect(bx + w / 2 - 0.4, 3 - h - 6 * sc, 0.8, 6 * sc);
     }
     if (night > 0.05) {
-      ctx.fillStyle = `rgba(255,214,130,${0.8 * night})`;
+      ctx.fillStyle = `rgba(255,214,130,${night})`;
       const gap = 2.4 * sc;
       for (let wy = 3 - h + 2.5 * sc; wy < 1; wy += gap + 1) {
         for (let wx = bx + 1.2 * sc; wx < bx + w - 1.2 * sc; wx += gap) {
-          if (farRand(i * 31 + Math.floor(wx), Math.floor(wy) + 40) > 0.4) ctx.fillRect(wx, wy, Math.max(0.7, sc), Math.max(0.8, 1.2 * sc));
+          const col = i * 31 + Math.round(wx - bx);
+          if (farRand(col, Math.floor(wy) + 40) <= 0.4) continue;
+          ctx.globalAlpha = shimmer(t, col * 53 + Math.floor(wy));
+          ctx.fillRect(wx, wy, Math.max(0.7, sc), Math.max(0.8, 1.2 * sc));
         }
       }
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -329,7 +354,8 @@ function drawFarCoast(ctx: CanvasRenderingContext2D, edge: number, t: number, co
   ctx.moveTo(lx - 46, 32);
   ctx.quadraticCurveTo(lx - 22, -9, lx - 4, -9);
   ctx.lineTo(lx + 8, -9);
-  ctx.quadraticCurveTo(lx + 26, -7, lx + 40, 32);
+  for (const [dx, y] of [[16, -6], [23, -6.5], [34, -1], [43, 0], [56, 7], [70, FAR_SHORE_FOOT]]) ctx.lineTo(lx + dx, y);
+  ctx.lineTo(lx + 70, 32);
   ctx.closePath();
   ctx.fill();
   ctx.beginPath();
@@ -525,7 +551,10 @@ function drawShipPing(ctx: CanvasRenderingContext2D, x: number, y: number, age: 
   }
 }
 
+const crabCover = new FrontLayer();
+
 export function renderScene(g: Game) {
+  updateArrivalHint(g);
   const { ctx, view, cam, world, t } = g;
   const intro = g.intro;
   const def = intro ? INTRO_DEF : world.def;
@@ -665,7 +694,7 @@ export function renderScene(g: Game) {
     if (!inView(isl.x, 250 * (def.islandWidth ?? ISLAND_WIDTH) + 250)) continue;
     ctx.save();
     ctx.translate(isl.x, 0);
-    drawIsland(ctx, t, isl.name, lampNight, def.islandWidth ?? ISLAND_WIDTH);
+    drawIsland(ctx, t, isl.name, lampNight, def.islandWidth ?? ISLAND_WIDTH, !hinted(isl.name));
     if (!space) drawIslandGulls(ctx, t, isl.name, def.islandWidth ?? ISLAND_WIDTH, night);
     ctx.restore();
   }
@@ -838,6 +867,7 @@ export function renderScene(g: Game) {
         c.save();
         drawItem(c, it.kind, t + it.phase, it.spin ?? 0);
         c.restore();
+        if (ITEMS[it.kind].trash) drawStink(c, ITEMS[it.kind].size, t + it.phase);
         if (ITEMS[it.kind].treasure || it.kind === 'shell' || it.kind === 'conch') {
           const u = (t + it.phase * 1.4) % SPARKLE_CYCLE;
           if (u < 1) drawSparkle(c, -10, -6, SPARKLE_SIZE * Math.sin(Math.PI * u), Math.sin(Math.PI * u));
@@ -955,7 +985,7 @@ export function renderScene(g: Game) {
   // jellyfish go last so their glow never shines through a bigger animal drawn over them
   const isJelly = (c: { kind: string }) => c.kind === 'jelly' || c.kind === 'moonjelly';
   for (const c of [...world.creatures].sort((a, b) => Number(isJelly(a)) - Number(isJelly(b)))) {
-    if (!inView(c.x, CREATURE_EXTENT[c.kind]) || BACKGROUND_KINDS.includes(c.kind)) continue;
+    if (!inView(c.x, CREATURE_EXTENT[c.kind]) || BACKGROUND_KINDS.includes(c.kind) || (c.crawl && !world.caveShown(c.x, c.y))) continue;
     drawCreature(ctx, c, g.swallow && c.kind === 'leviathan' ? 'back' : 'all');
     if (c.kind === 'angler') {
       const l = anglerLure(c);
@@ -1000,13 +1030,13 @@ export function renderScene(g: Game) {
   if (routesFrom(z, 'east', g.owned).length && inView(world.width - SHIP_MARGIN - 40)) {
     ctx.save();
     ctx.translate(world.width - SHIP_MARGIN - 40, waveY(world.width - SHIP_MARGIN - 40, t));
-    drawBuoy(ctx, t, buoyLabel(z, 'east', g.owned), 1);
+    drawBuoy(ctx, t, hinted('east') ? '' : buoyText(g, 'east'), 1);
     ctx.restore();
   }
   if (routesFrom(z, 'west', g.owned).length && inView(SHIP_MARGIN + 40)) {
     ctx.save();
     ctx.translate(SHIP_MARGIN + 40, waveY(SHIP_MARGIN + 40, t));
-    drawBuoy(ctx, t, buoyLabel(z, 'west', g.owned), -1);
+    drawBuoy(ctx, t, hinted('west') ? '' : buoyText(g, 'west'), -1);
     ctx.restore();
   }
 
@@ -1074,7 +1104,7 @@ export function renderScene(g: Game) {
     ctx.scale(g.ship.facing, 1);
     ctx.rotate(lean);
     { const w = SHIP_PROP_WAKE(g.up.propeller); drawBoostSwirl(ctx, t, g.boost, w.x, w.h, 1, w.y); }
-    drawShip(ctx, t, g.ship.facing, lampNight, Math.min(g.owned.plating, g.owned.oxygen), g.owned.oxygen, g.treasureAlert, g.shipProp, g.up.propeller, g.save.skin, !!def.polar, g.up.sonar);
+    drawShip(ctx, t, g.ship.facing, lampNight, Math.min(g.owned.plating, g.owned.oxygen), g.owned.oxygen, g.treasureAlert, g.shipProp, g.up.propeller, g.save.skin, !!def.polar, g.up.sonar, g.shipLampPower);
     ctx.restore();
     g.mast.x = ((g.ship.x + g.ship.facing * 8) * k + ox) / view.dpr;
     g.mast.y = ((bob - 142) * k + oy) / view.dpr;
@@ -1112,6 +1142,7 @@ export function renderScene(g: Game) {
       drawItem(ctx, l.kind, t, 0);
       ctx.restore();
     }
+    for (const c of g.clingers.pinched) drawCreature(ctx, c);
     drawClawHead(ctx, claw);
     ctx.restore();
   }
@@ -1158,6 +1189,11 @@ export function renderScene(g: Game) {
     if (g.crack !== null) drawGlassCracks(ctx, Math.min(1, g.crack / CRACK_TIME), g.save.skin);
     ctx.restore();
   }
+  const aboard = g.clingers.onHull;
+  ctx.save();
+  ctx.translate(0, g.surfaceBob);
+  for (const c of g.clingers.all) drawCreature(ctx, c);
+  ctx.restore();
   if (tankAt) {
     ctx.save();
     ctx.translate(tankAt.x, tankAt.y);
@@ -1362,7 +1398,7 @@ export function renderScene(g: Game) {
         glowPts = ULYSSES_GLOW_X.map((lx) => ({ x: s.x + s.facing * lx * cos, y: subY + lx * sin }));
         glowR = ULYSSES_GLOW_R * reach;
       }
-      for (const p of glowPts) lights.push({ x: p.x, y: p.y, r: glowR, a: glitchDip ? fade * 0.4 : fade, sub: true });
+      for (const p of glowPts) lights.push({ x: p.x, y: p.y, r: glowR, a: glitchDip ? fade * 0.4 : fade, sub: true, hull: true });
       const aim = s.facing > 0 ? s.tilt + frontDown : Math.PI - (s.tilt + frontDown);
       const challenger = g.save.skin === 'challenger';
       lamp = {
@@ -1432,7 +1468,8 @@ export function renderScene(g: Game) {
   }
   const lc = Math.cos(lean);
   const ls = Math.sin(lean);
-  const shipBeams = lampNight > 0.05
+  const beamPower = lampNight * g.shipLampPower;
+  const shipBeams = beamPower > 0.05
     ? SHIP_LAMPS.map((l) => {
         const lx = l.x + l.dir * 2;
         const ly = l.y - 1;
@@ -1450,7 +1487,7 @@ export function renderScene(g: Game) {
     if (power > 0) lights.push({ x: g.sub.x, y: p.level - p.r * 0.25, r: p.r * 1.2, a: 0.6 * power });
   }
   for (const b of shipBeams) {
-    lights.push({ x: b.x, y: b.y, r: SHIP_BEAM_RANGE, angle: b.angle, spread: SHIP_BEAM_SPREAD, a: lampNight });
+    lights.push({ x: b.x, y: b.y, r: SHIP_BEAM_RANGE, angle: b.angle, spread: SHIP_BEAM_SPREAD, a: beamPower });
   }
   if (def.rig && inView(def.rig.x + RIG_RISER, 300)) for (const ly of RIG_LAMPS) lights.push({ x: def.rig.x + RIG_RISER, y: ly, r: 300, a: 0.9 });
   for (const d of world.deco) if (d.kind === 'vent' && inView(d.x, 200)) lights.push({ x: d.x, y: d.y - 90 * d.size, r: 170 * d.size, a: 0.85 });
@@ -1498,9 +1535,11 @@ export function renderScene(g: Game) {
     }
     for (const kind of g.inSight) g.noteSeen(kind);
   }
-  if (bottom > lerp(startPx, 0, night) && !g.debugFast) {
-    g.lighting.render(ctx, { k, ox, oy, left, top, w: W, h: H }, startPx, deepPx, lights, night, space ? '22,2,5' : '3,7,24', g.isShark ? 1 - lerp(SHARK_MIN_LIGHT, SHARK_DEEP_LIGHT, g.sharkVision) : 1);
-  }
+  if (aboard.length) crabCover.capture(ctx, aboard.map((c) => ({ x: c.x, y: c.y + g.surfaceBob, r: CREATURE_EXTENT[c.kind] })));
+  const dark = bottom > lerp(startPx, 0, night) && !g.debugFast;
+  const darkness = [{ k, ox, oy, left, top, w: W, h: H }, startPx, deepPx] as const;
+  const darkStyle = [night, space ? '22,2,5' : '3,7,24', g.isShark ? 1 - lerp(SHARK_MIN_LIGHT, SHARK_DEEP_LIGHT, g.sharkVision) : 1] as const;
+  if (dark) g.lighting.render(ctx, ...darkness, lights, ...darkStyle);
   if (lamp && spot) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -1541,7 +1580,7 @@ export function renderScene(g: Game) {
     ctx.globalCompositeOperation = 'lighter';
     for (const b of shipBeams) {
       const tint = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, SHIP_BEAM_RANGE);
-      tint.addColorStop(0, `rgba(255,246,216,${0.02 * lampNight})`);
+      tint.addColorStop(0, `rgba(255,246,216,${0.02 * beamPower})`);
       tint.addColorStop(1, 'rgba(255,246,216,0)');
       ctx.fillStyle = tint;
       for (let i = 0; i < 10; i++) {
@@ -1597,6 +1636,16 @@ export function renderScene(g: Game) {
       drawUlyssesCage(ctx);
       ctx.restore();
     }
+    ctx.restore();
+  }
+  if (aboard.length) {
+    ctx.save();
+    ctx.translate(0, g.surfaceBob);
+    // crabs on the hull block the sub's beams and windows
+    const shade = dark ? g.lighting.paint(...darkness, lights.filter((l) => !l.sub || l.hull), ...darkStyle) : undefined;
+    crabCover.restore(ctx, (c) => {
+      for (const crab of aboard) drawCreature(c, crab);
+    }, shade);
     ctx.restore();
   }
   drawLeviathanGlows(ctx, beastGlows, t);
@@ -1834,6 +1883,7 @@ export function renderScene(g: Game) {
     }
     ctx.textAlign = 'left';
   }
+  drawArrivalHint(g, k, ox, oy);
   if (g.speech.length && (diving || g.mode === 'docked')) {
     const u = view.ui * view.dpr;
     ctx.font = `500 ${14 * u}px Fredoka, Nunito, sans-serif`;
@@ -2008,6 +2058,114 @@ export function renderScene(g: Game) {
     ctx.fillStyle = `rgba(10,18,50,${tt < 0.5 ? tt / 0.5 : 1 - (tt - 0.5) / 0.5})`;
     ctx.fillRect(0, 0, cw, ch);
   }
+}
+
+const hint = { id: '', x: 0, y: 0, size: 0, name: '', zone: -1, show: 0, at: 0 };
+
+const buoyX = (g: Game, side: 'east' | 'west') => (side === 'east' ? g.world.width - SHIP_MARGIN - 40 : SHIP_MARGIN + 40);
+
+function buoyText(g: Game, side: 'east' | 'west') {
+  const label = buoyLabel(g.save.zone, side, g.owned);
+  return side === 'east' ? `${label} →` : `← ${label}`;
+}
+
+/** Tracks which shop or buoy the ship has arrived at, and how far its name has grown. */
+function updateArrivalHint(g: Game) {
+  const dt = clamp(g.t - hint.at, 0, 0.05);
+  hint.at = g.t;
+  const spot = g.intro || g.travel || g.ui.modalOpen ? null : g.dockSpot();
+  if (hint.zone !== g.save.zone || g.intro) hint.show = 0;
+  hint.zone = g.save.zone;
+  const id = spot?.kind === 'shop' ? spot.name : spot?.kind === 'sail' ? spot.side : '';
+  if (id && id !== hint.id) {
+    hint.show = 0;
+    hint.id = id;
+  }
+  hint.show = clamp(hint.show + (id ? dt / 0.35 : -dt / 0.2), 0, 1);
+}
+
+/** The name the arrival hint has taken over from the scenery. */
+const hinted = (id: string) => hint.show > 0 && hint.id === id;
+
+/** Grows the name from its usual spot, with keys above it where there's a keyboard. */
+function drawArrivalHint(g: Game, k: number, ox: number, oy: number) {
+  if (hint.show <= 0) return;
+  const side = hint.id === 'east' || hint.id === 'west' ? hint.id : null;
+  const isl = g.world.def.islands.find((i) => i.name === hint.id);
+  if (side) {
+    hint.x = buoyX(g, side);
+    hint.y = waveY(hint.x, g.t) - 96;
+    hint.size = 16;
+    hint.name = buoyText(g, side);
+  } else if (isl) {
+    hint.x = isl.x + 30;
+    hint.y = -166;
+    hint.size = 22;
+    hint.name = isl.name;
+  } else return;
+
+  const { ctx, view } = g;
+  const u = view.ui * view.dpr;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ease = still ? 1 : 1 - (1 - hint.show) ** 3;
+  const bob = still ? 0 : Math.sin(g.t * 3) * 5 * u * ease;
+  const small = hint.size * k;
+  const size = lerp(small, Math.max(small * 1.35, 26 * u), ease);
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.font = `700 ${size}px Fredoka, Nunito, sans-serif`;
+  const half = Math.max(ctx.measureText(hint.name).width / 2, 60 * u) + 8 * u;
+  const at = hint.x * k + ox;
+  const x = lerp(at, clamp(at, half, g.canvas.width - half), ease);
+  const y = lerp(hint.y * k + oy, -172 * k + oy, ease) + bob;
+  ctx.translate(x, y);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size * 0.27;
+  ctx.strokeStyle = 'rgba(20,36,90,0.85)';
+  ctx.strokeText(hint.name, 0, 0);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(hint.name, 0, 0);
+  if (g.ui.touch) {
+    ctx.restore();
+    return;
+  }
+  ctx.translate(0, -size - 22 * u + (1 - ease) * 14 * u);
+  ctx.scale(0.8 + 0.2 * ease, 0.8 + 0.2 * ease);
+  ctx.globalAlpha = ease;
+  ctx.textBaseline = 'middle';
+
+  const cap = (label: string, left: number, w: number) => {
+    ctx.fillStyle = 'rgba(20,36,90,0.55)';
+    ctx.beginPath();
+    ctx.roundRect(left, -12 * u, w, 30 * u, 8 * u);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#14245A';
+    ctx.lineWidth = 2 * u;
+    ctx.beginPath();
+    ctx.roundRect(left, -16 * u, w, 30 * u, 8 * u);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#14245A';
+    ctx.fillText(label, left + w / 2, 0);
+  };
+  ctx.font = `700 ${17 * u}px Fredoka, Nunito, sans-serif`;
+  const enter = ctx.measureText('Enter').width + 22 * u;
+  const e = 32 * u;
+  const gap = 30 * u;
+  const left = -(enter + gap + e) / 2;
+  cap('Enter', left, enter);
+  cap('E', left + enter + gap, e);
+  ctx.font = `600 ${13 * u}px Fredoka, Nunito, sans-serif`;
+  ctx.lineWidth = 4 * u;
+  ctx.strokeStyle = 'rgba(20,36,90,0.85)';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeText('or', left + enter + gap / 2, 0);
+  ctx.fillText('or', left + enter + gap / 2, 0);
+  ctx.restore();
 }
 
 const KEY_CYCLE = 1.2;

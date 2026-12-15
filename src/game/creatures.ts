@@ -2,6 +2,7 @@ import type { Creature, World } from './world';
 import { CREATURES, FISH_FULL_SPEED, creatureRadius, sharkPace, isSchoolFish, WALKERS, type Walker } from '../data/creatures';
 import { MONSTER_SPEED, MONSTER_SURGE, MONSTER_TRAIL, ORCA_CHASE_SPEED, ORCA_LOSE_RANGE, PX_PER_M } from '../config';
 import { clamp, damp } from '../util';
+import { crawlCrab } from './crawl';
 
 export interface Target {
   x: number;
@@ -14,17 +15,21 @@ function steer(c: Creature, tvx: number, tvy: number, k: number, dt: number) {
   c.vy += (tvy - c.vy) * f;
 }
 
+/** Switches a crab between strolling and pausing when its time is up. */
+function stroll(c: Creature) {
+  if (c.timer > 0) return;
+  c.state = c.state === 'rest' ? 'idle' : 'rest';
+  c.timer = c.state === 'rest' ? 1 + Math.random() * 3 : 2 + Math.random() * 5;
+  if (c.state === 'idle' && Math.random() < 0.5) c.heading = c.heading === 1 ? -1 : 1;
+}
+
 /** Walks a crab along the sea floor: it strolls and pauses, raises its claws at a nearby sub and scuttles off if the sub gets close. */
 function walkCrab(c: Creature, spec: Walker, dt: number, world: World, dx: number, d: number) {
   c.phase += dt;
   c.timer -= dt;
   const alarmed = d < spec.notice;
   c.alarm = (c.alarm ?? 0) + (Number(alarmed) - (c.alarm ?? 0)) * damp(6, dt);
-  if (c.timer <= 0) {
-    c.state = c.state === 'rest' ? 'idle' : 'rest';
-    c.timer = c.state === 'rest' ? 1 + Math.random() * 3 : 2 + Math.random() * 5;
-    if (c.state === 'idle' && Math.random() < 0.5) c.heading = c.heading === 1 ? -1 : 1;
-  }
+  stroll(c);
   const fleeing = d < spec.flee;
   if (fleeing) c.heading = dx > 0 ? -1 : 1;
   const speed = fleeing ? spec.scuttle : alarmed || c.state === 'rest' ? 0 : spec.walk;
@@ -32,7 +37,9 @@ function walkCrab(c: Creature, spec: Walker, dt: number, world: World, dx: numbe
   const nx = c.x + c.vx * dt;
   // the floor depth limit has slack, so a crab never gets stuck at the edge of its range
   const inBeat = !c.beat || (nx >= c.beat[0] && nx <= c.beat[1]);
-  if (inBeat && world.crabGround(nx, c.maxY / PX_PER_M + 20, spec)) c.x = nx;
+  const deepest = c.maxY / PX_PER_M + 20;
+  // one dropped on ground it would never walk onto may walk off it
+  if (inBeat && (world.crabGround(nx, deepest, spec) || !world.crabGround(c.x, deepest, spec))) c.x = nx;
   else {
     c.vx = 0;
     if (!fleeing) c.heading = c.heading === 1 ? -1 : 1;
@@ -83,7 +90,15 @@ export function updateCreature(c: Creature, dt: number, world: World, target: Ta
 function moveCreature(c: Creature, dt: number, world: World, target: Target | null) {
   const walker = WALKERS[c.kind];
   if (walker) {
-    walkCrab(c, walker, dt, world, target ? target.x - c.x : 0, target ? Math.hypot(target.x - c.x, target.y - c.y) : Infinity);
+    if (c.crawl) {
+      crawlCrab(c, walker, dt, world, target);
+      // strolls and pauses on the same rhythm as floor crabs
+      c.phase += dt;
+      c.timer -= dt;
+      const d = target ? Math.hypot(target.x - c.x, target.y - c.y) : Infinity;
+      c.alarm = (c.alarm ?? 0) + (Number(d < walker.notice) - (c.alarm ?? 0)) * damp(6, dt);
+      stroll(c);
+    } else walkCrab(c, walker, dt, world, target ? target.x - c.x : 0, target ? Math.hypot(target.x - c.x, target.y - c.y) : Infinity);
     return;
   }
   c.phase += isSchoolFish(c.kind) ? dt * (0.75 + 0.75 * Math.min(1, Math.hypot(c.vx, c.vy) / FISH_FULL_SPEED)) : dt;
