@@ -2334,7 +2334,7 @@ export class Game {
       "rudders",
       s.battery <= 0,
       this.ui.touch
-        ? "Battery dead! Use the rudders: tap the U and I buttons"
+        ? "Battery dead! Use the rudders: tap Crank"
         : "Battery dead! Use the rudders with {U}{I}",
       "#E5484D",
     );
@@ -2662,19 +2662,19 @@ export class Game {
     }
   }
 
-  private fireClaw(aim: { x: number; y: number }) {
+  /** The way the claw would go out for this stick aim. */
+  clawDir(aim: { x: number; y: number } = this.input.axis()) {
     const strong = Math.hypot(aim.x, aim.y) > 0.3;
-    if (strong && aim.y < -0.3) {
-      const dir = Math.abs(aim.x) > 0.3 ? Math.sign(aim.x) : this.sub.facing;
-      this.claw = { t: 0, dirX: dir, dirY: 0, grabbed: false, load: [] };
-      this.audio.play("clawHydraulic");
-      return;
-    }
-    let x = strong ? aim.x : this.sub.facing * Math.tan((15 * Math.PI) / 180);
-    let y = strong ? aim.y : 1;
-    y = Math.max(y, 0.3);
+    if (strong && aim.y < -0.3) return { x: Math.abs(aim.x) > 0.3 ? Math.sign(aim.x) : this.sub.facing, y: 0 };
+    const x = strong ? aim.x : this.sub.facing * Math.tan((15 * Math.PI) / 180);
+    const y = Math.max(strong ? aim.y : 1, 0.3);
     const m = Math.hypot(x, y);
-    this.claw = { t: 0, dirX: x / m, dirY: y / m, grabbed: false, load: [] };
+    return { x: x / m, y: y / m };
+  }
+
+  private fireClaw(aim: { x: number; y: number }) {
+    const d = this.clawDir(aim);
+    this.claw = { t: 0, dirX: d.x, dirY: d.y, grabbed: false, load: [] };
     this.audio.play("clawHydraulic");
   }
 
@@ -3712,7 +3712,7 @@ export class Game {
     const reach = this.sonar.ring;
     const hit = (x: number, y: number, radius: number) =>
       Math.hypot(x - ping.x, y - ping.y) - radius <= reach;
-    for (const c of this.isShark ? [] : this.world.creatures) {
+    for (const c of this.isShark ? [] : [...this.world.creatures, ...this.clingers.sinking]) {
       const harmful = CREATURES[c.kind].harmful;
       if (c.state === "dead" || this.pinged.has(c) || (!harmful && this.up.sonar < 2)) continue;
       if (c.crawl && !this.world.caveShown(c.x, c.y)) continue;

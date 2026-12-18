@@ -214,6 +214,11 @@ export class Clingers {
     }
   }
 
+  /** Crabs dropped from the sub and still sinking. */
+  get sinking() {
+    return this.fallers.map((f) => f.c);
+  }
+
   /** Crabs still against the sub: those aboard and those not yet dropped clear. */
   get onHull() {
     return [...this.riders.map((r) => r.c), ...this.fallers.filter((f) => !f.clear).map((f) => f.c)];
@@ -244,6 +249,7 @@ export class Clingers {
       left: gentle ? GENTLE_CLING_TIME : rand(Math.random, ...CLING_TIME),
     });
     c.vx = c.vy = 0;
+    c.tilt = Math.atan2(Math.sin(c.tilt ?? 0), Math.cos(c.tilt ?? 0));
     c.feet = undefined;
     c.beat = undefined;
     c.crawl = undefined;

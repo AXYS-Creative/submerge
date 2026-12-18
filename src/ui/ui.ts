@@ -1,3 +1,4 @@
+import { roundBtn, setRound } from "./touchIcons";
 import lockIcon from "../assets/icons/icon-lock.svg?raw";
 import { MOON_PHASES, moonPhase } from "../render/daylight";
 import infoIcon from "../assets/icons/icon-info.svg?raw";
@@ -287,16 +288,17 @@ export class UI {
         <div class="stick-zone" id="stick-zone"></div>
         <div class="stick" id="stick"><div class="knob" id="knob"></div></div>
         <div class="touch-buttons">
-          <button class="round-btn crank" data-act="crank" hidden>Crank</button>
-          <button class="round-btn secondary" id="btn-cruise" data-act="cruise" hidden></button>
-          <button class="round-btn secondary" id="btn-drop" data-act="drop" hidden>Drop</button>
-          <button class="round-btn secondary" id="btn-radio" data-act="radio" hidden>Radio</button>
-          <button class="round-btn secondary" id="btn-spot" data-act="action" hidden>Shop</button>
+          ${roundBtn("crank", 'data-act="crank"', "crank", "Crank", 0)}
+          ${roundBtn("secondary", 'id="btn-cruise" data-act="cruise"', "cruise", "Cruise", 1.2)}
+          ${roundBtn("secondary", 'id="btn-drop" data-act="drop"', "drop", "Drop", 2.4)}
+          ${roundBtn("secondary", 'id="btn-radio" data-act="radio"', "radio", "Radio", 3.6)}
+          ${roundBtn("secondary", 'id="btn-spot" data-act="action"', "map", "Map", 0.6)}
           <div class="btn-stack">
-            <button class="round-btn secondary" id="btn-boost" data-act="boost" data-hold hidden>Boost</button>
-            <button class="round-btn primary" id="btn-dive" data-act="dive" hidden>Dive</button>
+            ${roundBtn("secondary", 'id="btn-boost" data-act="boost" data-hold', "boost", "Boost", 1.8)}
+            ${roundBtn("primary", 'id="btn-dive" data-act="dive"', "dive", "Dive", 3)}
           </div>
         </div>
+        ${roundBtn("secondary spot-pop", 'id="spot-pop" data-act="action"', "shop", "Shop", 0.4)}
       </div>
       <div class="depth-meter away" id="depth-meter">
         <div class="dm-prev-wrap" id="dm-prev-wrap"><div class="dm-prev-clip"><div class="panel dm-tag dm-zone" id="dm-prev"></div></div></div>
@@ -1039,7 +1041,9 @@ export class UI {
     this.set("cruise", `${cruiseLabel}|${cruising}|${this.touch}`, () => {
       const b = $(this.root, "#btn-cruise");
       b.hidden = !cruiseLabel || !this.touch;
-      b.textContent = cruising ? "Stop" : cruiseLabel;
+      const turn = g.shipCruise || g.mode === "docked" ? (g.shipCruise || g.ship.facing) < 0 ? 180 : 0 : cruiseDir < 0 ? -90 : 90;
+      if (cruising) setRound(b, "stop", "Stop");
+      else setRound(b, "cruise", cruiseLabel || "Cruise", turn);
     });
 
     const spot = g.dockSpot();
@@ -1055,15 +1059,17 @@ export class UI {
     if (this.touch) {
       const docked = !diving && !this.modalKind && !g.travel;
       const canAct = !this.modalKind && !g.travel;
-      this.set("t-dive", `${canAct}|${diving}`, () => {
+      const turn = diving ? Math.round((Math.atan2(g.clawDir().y, g.clawDir().x) * 180) / Math.PI / 5) * 5 : 0;
+      this.set("t-dive", `${canAct}|${diving}|${turn}`, () => {
         const b = $(this.root, "#btn-dive");
         b.hidden = !canAct;
-        b.textContent = diving ? "Grab" : "Dive";
+        if (diving) setRound(b, "grab", "Grab", turn);
+        else setRound(b, "dive", "Dive");
       });
       const label =
         docked && spot
           ? spot.kind === "shop"
-            ? "Shop"
+            ? ""
             : spot.kind === "portal"
               ? "Portal"
               : spot.side === "east"
@@ -1072,7 +1078,7 @@ export class UI {
           : "";
       this.set("t-spot", label, () => {
         const b = $(this.root, "#btn-spot");
-        b.textContent = label;
+        if (label) setRound(b, spot?.kind === "portal" ? "portal" : "map", label);
         b.hidden = !label;
       });
       const boost = (g.mode === "docked" && !this.modalKind && !g.travel) || (diving && g.canBoost);
@@ -1086,6 +1092,17 @@ export class UI {
         this.root.querySelectorAll<HTMLElement>(".crank").forEach((b) => (b.hidden = !crank)),
       );
     }
+  }
+
+  /** Puts the shop button over the island the ship is at (screen px); null hides it. */
+  placeSpotPop(x: number, y: number, show: number) {
+    const el = $(this.root, "#spot-pop");
+    const on = this.touch && show > 0.05 && !this.modalKind;
+    if (el.hidden === on) el.hidden = !on;
+    if (!on) return;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    el.style.opacity = String(show);
   }
 
   private ctlShown = new Set<string>();
@@ -1156,7 +1173,7 @@ export class UI {
     if (this.modalKind || g.travel) return "";
     const key = (k: string) => (this.touch ? "" : `<kbd>${k}</kbd> `);
     if (g.mode === "docked") {
-      if (spot?.kind === "shop") return this.touch ? `Visit the ${esc(spot.name)} shop` : "";
+      if (spot?.kind === "shop") return "";
       if (spot?.kind === "portal")
         return `${this.touch ? "" : "<kbd>Enter</kbd> or <kbd>E</kbd> "}Enter the portal`;
       if (spot?.kind === "sail") return this.touch ? "Open the route map" : "";

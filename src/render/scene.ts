@@ -2089,7 +2089,10 @@ const hinted = (id: string) => hint.show > 0 && hint.id === id;
 
 /** Grows the name from its usual spot, with keys above it where there's a keyboard. */
 function drawArrivalHint(g: Game, k: number, ox: number, oy: number) {
-  if (hint.show <= 0) return;
+  if (hint.show <= 0) {
+    g.ui.placeSpotPop(0, 0, 0);
+    return;
+  }
   const side = hint.id === 'east' || hint.id === 'west' ? hint.id : null;
   const isl = g.world.def.islands.find((i) => i.name === hint.id);
   if (side) {
@@ -2130,8 +2133,10 @@ function drawArrivalHint(g: Game, k: number, ox: number, oy: number) {
   ctx.fillText(hint.name, 0, 0);
   if (g.ui.touch) {
     ctx.restore();
+    g.ui.placeSpotPop(x / view.dpr, Math.max(y - size - 40 * u, 60 * u) / view.dpr, isl ? ease : 0);
     return;
   }
+  g.ui.placeSpotPop(0, 0, 0);
   ctx.translate(0, -size - 22 * u + (1 - ease) * 14 * u);
   ctx.scale(0.8 + 0.2 * ease, 0.8 + 0.2 * ease);
   ctx.globalAlpha = ease;
