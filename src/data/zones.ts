@@ -13,6 +13,8 @@ export interface CreatureSpawn {
   group?: [number, number];
   minDepth: number;
   maxDepth: number;
+  /** Makes `count` a maximum: each game lays a random 0 to `count`. */
+  upTo?: boolean;
   /** West and east limits in world px the animals spawn and stay between. */
   range?: [number, number];
 }
@@ -24,6 +26,10 @@ export interface CavePassage {
   r: number;
   /** Treasure items resting in this passage. */
   loot?: number;
+  /** For a round room: how many stalactites and stalagmites to draw in it, as [hanging, standing]. Backdrop only, with no collision. */
+  formations?: [number, number];
+  /** Numbers this passage's loot after every other cave's, so adding it never moves their slots in saves. */
+  late?: boolean;
   /** Fixed kinds for the loot, in order, instead of random picks. */
   kinds?: ItemKind[];
   /** Keeps the walls the same width all along instead of wavering, so the tunnel floor stays level. */
@@ -103,9 +109,11 @@ export interface ZoneDef {
   /** Crabs on the floors, walls and ceilings of the zone's caves. */
   caveCrabs?: number;
   /** A dense patch of `count` crabs within `half` px of x. */
-  crabPocket?: { x: number; half: number; count: number };
+  crabPocket?: { x: number; half: number; count: number; /** Whale rib cages lying on the floor among the crabs. */ ribs?: number };
   /** A Sunken Idol may turn up in one of this zone's cave chambers, rolled once per game. */
   caveIdol?: boolean;
+  /** A chance each game of one of `kinds` resting on the floor at x. */
+  valleyLoot?: { x: number; chance: number; kinds: ItemKind[] };
   /** Junk on the sea floor at fixed spots; clearing all of it earns the zone's clean-up achievement. */
   trash?: number;
   trashAward?: string;
@@ -129,6 +137,10 @@ export interface ZoneDef {
   farScenery?: boolean;
   /** A frozen sea: icy mountains on the horizon, floating icebergs, and snow instead of rain. `bergs` are the iceberg positions (world x when the camera is there). */
   polar?: { /** Horizon icebergs as [camera x when centered, size]; none stand before the first one. */ bergs: [number, number][]; /** World x before which there are no floating floes either, so the zone opens on open water and snow. */ iceFrom?: number; /** A large decorative iceberg at the waterline that the ship and sub pass behind. */ giant?: { x: number; half: number }; /** An ice shelf: a rounded slab of ice from x0 to x1 that stands above the water and hangs below it. The ship stops at its west face; the sub gets past by diving under it. */ shelf?: { x0: number; x1: number; height: number }; /** The camera keeps its normal zoom on the ship until the ship reaches x `at`, where the shelf's far wall comes into view; it then eases out to `zoom` the way it does when the sub launches, and eases back if the ship sails back west. */ shipZoom?: { at: number; zoom: number }; /** Camera x where the horizon mountain range's first slope reaches the right edge of the screen; the range continues east, so it slides into view from the right. */ peaks?: number; /** Camera x range over which the underwater background ridges fade in; before it they are hidden. */ ridges?: [number, number]; /** A research vessel moored past the shelf's far wall, facing east; the sub docks at its crane (SUB_DOCK_OFFSET west of x) to receive the Fusion Core battery. */ vessel?: { x: number } };
+  /** These kinds never spawn or swim west of `from`. */
+  shy?: { from?: number; to?: number; kinds: CreatureKind[] };
+  /** The sea floor climbs out of the water from x `from`, up to `height` px above the waterline at the east edge, and the ship stops there. */
+  land?: { from: number; height: number };
   /** Where the far islands sit (world x when the camera is there); without it they repeat across the zone. */
   farIslandsAt?: number[];
   /** World x of a tiny cruise ship on the horizon. */
@@ -139,6 +151,8 @@ export interface ZoneDef {
   /** Coral clusters on the shallow sea floor. */
   coral?: number;
   rocks: number;
+  /** Starfish lying on the open sea floor, laid like rocks over the zone's layout. */
+  starfish?: number;
   /** Broken planks scattered on the sea floor between x0 and x1, away from the wrecks. */
   debris?: { x0: number; x1: number; count: number }[];
   /** Skeleton pieces (skulls, rib cages, bones, whole skeletons) scattered on the sea floor. */
@@ -148,7 +162,7 @@ export interface ZoneDef {
   /** Kelp forests: `count` kelp plants spread over x0 to x1; `giant` is the share that are tall giant kelp (default 0.7). */
   forests?: { x0: number; x1: number; count: number; giant?: number }[];
   /** Extra rocks, coral and kelp placed at random between x0 and x1. */
-  beds?: { x0: number; x1: number; rocks?: number; coral?: number; kelp?: number }[];
+  beds?: { x0: number; x1: number; rocks?: number; coral?: number; kelp?: number; starfish?: number }[];
 }
 
 /** Ice chunks locking the research vessel in, relative to its x; y is in sub coordinates (0 at the surface). The claw frees them. */
@@ -167,6 +181,8 @@ const smooth = (x: number, from: number, to: number) => {
 /** Abyssal Plains floor, west to east; the layout is described in CLAUDE.md. */
 const ABYSSAL_PLATEAU = 2320;
 const HADAL_DEPTH = 10935;
+/** Whales and giant squid stay east of this x, 200 m clear of the two western mountains. */
+const MOUNTAIN_CLEAR = 7700;
 const TRENCH_AT = 38100;
 const TRENCH_ADD = 10800;
 const ABYSSAL_FLOOR = Array.from({ length: 218 }, (_, k) => {
@@ -174,15 +190,16 @@ const ABYSSAL_FLOOR = Array.from({ length: 218 }, (_, k) => {
   const x = at <= TRENCH_AT ? at : Math.max(TRENCH_AT, at - TRENCH_ADD);
   const i = at > TRENCH_AT && at < TRENCH_AT + TRENCH_ADD ? k : x / 300;
   const shelf = smooth(x, 11500, 15000);
-  const peak1 = 1 - smooth(Math.abs(x - 2400), 300, 1500);
-  const peak2 = 1 - smooth(Math.abs(x - 4100), 300, 1500);
-  const westShelf = x < 2400 ? 350 : 0;
-  const lift = Math.max(peak1 * 1400, peak2 * 1320, westShelf);
+  const valley = smooth(x, 2900, 3000) * (1 - smooth(x, 3650, 3750));
+  const peak1 = 1 - smooth(Math.abs(x - 2300), 350, 1650);
+  const peak2 = 1 - smooth(Math.abs(x - 4250), 350, x > 4250 ? 1330 : 1650);
+  const westShelf = x < 2300 ? 350 : 0;
+  const lift = Math.max(peak1 * 1440, peak2 * 1390, westShelf) * (1 - valley) + 950 * valley;
   const trench1 = smooth(x, 30500, 32000) * (1 - smooth(x, 33500, 34800));
   const trench2 = smooth(x, 35400, 36800) * (1 - 0.6 * smooth(x, 38500, 39600));
   const amp = 5 + 30 * (1 - shelf) + 32 * smooth(x, 29500, 31000);
   const yard = smooth(x, 6400, 7000) * (1 - smooth(x, 11000, 11500));
-  const bumps = amp * (1 - Math.min(1, lift / 1400) * 0.8) * (1 - 0.85 * yard) * (0.6 * Math.sin(i * 1.9) + 0.5 * Math.sin(i * 3.1 + 1) + 0.4 * Math.sin(i * 5.3 + 2));
+  const bumps = amp * (1 - Math.min(1, lift / 1400) * 0.8) * (1 - 0.85 * yard) * (0.6 * Math.sin(i * 1.9) + 0.5 * Math.sin(i * 3.1 + 1) + 0.4 * Math.sin(i * 5.3 + 2)) + valley * 8 * Math.sin(i * 1.4 + 0.5);
   const base = 1500 + 2300 * shelf - lift + trench1 * 600 + trench2 * 1100;
   const plateau = smooth(x, 38400, 41200);
   const floor = (base + bumps) * (1 - plateau) + (ABYSSAL_PLATEAU + bumps * 0.1) * plateau;
@@ -190,20 +207,23 @@ const ABYSSAL_FLOOR = Array.from({ length: 218 }, (_, k) => {
   return Math.round(floor + (HADAL_DEPTH + bumps * 0.2 - floor) * hadal);
 });
 
-/** The sea floor of Frozen Expanse at x px in the zone's original 20000 px layout: 5000 m deep at the west end, rising in a bumpy slope to an average of about 2000 m in the east, with ridges and dips along the way. */
+const FROZEN_WIDTH = 38000;
+const FROZEN_KEYS: [number, number][] = [[0, 3200], [5500, 2200], [11000, 1300], [24500, 1300], [25500, 1280], [27500, 900], [31500, 300], [34500, 60], [36200, 15], [FROZEN_WIDTH, 15]];
+
+/** The sea floor of Frozen Expanse in meters: a gentle rise to the ice shelf's depth (the sub dives under it), flat beneath it, then a steep climb up the continental slope to a shallow shore at the east end. */
 const frozenFloorAt = (x: number) => {
-  const u = x / 20000;
-  const i = u * 32;
-  const base = 1850 + 3150 * (1 - u) ** 1.6;
-  const amp = 0.08 * base + 120 + 350 * Math.exp(-(((u - 0.55) / 0.18) ** 2));
-  return Math.min(5000, Math.max(1500, Math.round(base + amp * (0.7 * Math.sin(i * 1.9) + 0.5 * Math.sin(i * 0.73 + 1)))));
+  let k = 1;
+  while (k < FROZEN_KEYS.length - 1 && x > FROZEN_KEYS[k][0]) k++;
+  const [x0, y0] = FROZEN_KEYS[k - 1];
+  const [x1, y1] = FROZEN_KEYS[k];
+  const u = Math.min(1, Math.max(0, (x - x0) / (x1 - x0)));
+  const base = y0 + (y1 - y0) * u * u * (3 - 2 * u);
+  const i = x / 500;
+  const amp = Math.min(70, base * 0.06 + 6);
+  return Math.round(Math.max(15, base + amp * (0.7 * Math.sin(i * 1.9) + 0.5 * Math.sin(i * 0.73 + 1))));
 };
 
-/** The zone is 29000 px wide: the ice shelf (11000 to 24500) is three times its original 4500 px, and the sea floor is the original one with that stretch spread over the longer span, so everything on either side of the shelf stays as it was. */
-const FROZEN_FLOOR = Array.from({ length: 59 }, (_, k) => {
-  const x = k * 500;
-  return frozenFloorAt(x <= 11000 ? x : x >= 24500 ? x - 9000 : 11000 + (x - 11000) / 3);
-});
+const FROZEN_FLOOR = Array.from({ length: FROZEN_WIDTH / 500 + 1 }, (_, k) => frozenFloorAt(k * 500));
 
 /** The trench is 19800 px wide, 1.8 times its original 11000: the sea floor keeps its original slope down to the first deep point (index 45), then runs flat at the bottom for 28 more steps before the original climb back up. A bumpy shelf (`TRENCH_SHELF`, about 2500 m, with a low ridge near its east edge) sits on the west wall above the bottom, adding 17 steps, and two wide hills rise from the bottom between the vent groups, so every sample stays 11000 / 56 px apart. */
 const TRENCH_FLOOR_ORIGINAL = [230, 245, 260, 275, 290, 308, 325, 342, 360, 382, 405, 428, 450, 482, 515, 548, 580, 605, 630, 655, 680, 670, 660, 650, 640, 615, 590, 565, 540, 570, 600, 1000, 1480, 1480, 1480, 1480, 1480, 1750, 1750, 1750, 2250, 2250, 2800, 3270, 3270, 3270, 2800, 2300, 2300, 1500, 900, 560, 430, 370, 320, 270, 230];
@@ -250,6 +270,7 @@ export const ZONES: ZoneDef[] = [
     caves: [{
       name: 'Echo Caverns',
       stones: 40,
+      starfish: 20,
       x0: 5000,
       x1: 8600,
       hill: { x: 7300, half: 620, ramp: 220, height: 55 },
@@ -273,6 +294,7 @@ export const ZONES: ZoneDef[] = [
     }, {
       name: 'Tidewater Grotto',
       stones: 28,
+      starfish: 14,
       x0: 2700,
       x1: 5200,
       hill: { x: 3900, half: 0, ramp: 1, height: 0 },
@@ -287,6 +309,7 @@ export const ZONES: ZoneDef[] = [
     }, {
       name: 'Sunken Vaults',
       stones: 34,
+      starfish: 17,
       x0: 250,
       x1: 3300,
       hill: { x: 1500, half: 0, ramp: 1, height: 0 },
@@ -304,6 +327,7 @@ export const ZONES: ZoneDef[] = [
     }, {
       name: 'Drowned Hall',
       stones: 8,
+      starfish: 4,
       x0: 8350,
       x1: 8950,
       hill: { x: 8600, half: 0, ramp: 1, height: 0 },
@@ -315,6 +339,7 @@ export const ZONES: ZoneDef[] = [
     kelp: 60,
     coral: 30,
     rocks: 50,
+    starfish: 60,
     meadows: [{ x0: 6700, x1: 8000, kelp: 20 }],
   },
   {
@@ -348,6 +373,7 @@ export const ZONES: ZoneDef[] = [
       {
         name: 'Shell Hollows',
         stones: 40,
+        starfish: 20,
         x0: 150,
         x1: 2800,
         hill: { x: 1450, half: 430, ramp: 260, height: 80 },
@@ -370,6 +396,7 @@ export const ZONES: ZoneDef[] = [
       {
         name: 'Pearl Depths',
         stones: 40,
+        starfish: 20,
         x0: 7050,
         x1: 9300,
         hill: { x: 8200, half: 330, ramp: 240, height: 75 },
@@ -392,6 +419,7 @@ export const ZONES: ZoneDef[] = [
       {
         name: 'Abyssal Run',
         stones: 30,
+        starfish: 15,
         x0: 2700,
         x1: 7150,
         hill: { x: 5000, half: 0, ramp: 1, height: 0 },
@@ -415,6 +443,7 @@ export const ZONES: ZoneDef[] = [
     kelp: 30,
     coral: 70,
     rocks: 40,
+    starfish: 50,
   },
   {
     name: 'Kelp Canyons',
@@ -455,6 +484,7 @@ export const ZONES: ZoneDef[] = [
       name: 'Cargo Hollow',
       hidden: true,
       stones: 30,
+      starfish: 15,
       x0: 800,
       x1: 6000,
       hill: { x: 3000, half: 0, ramp: 1, height: 0 },
@@ -491,6 +521,7 @@ export const ZONES: ZoneDef[] = [
     beds: [{ x0: 3050, x1: 4000, rocks: 16, coral: 3, kelp: 4 }],
     coral: 25,
     rocks: 60,
+    starfish: 70,
   },
   {
     name: 'Midnight Trench',
@@ -527,8 +558,9 @@ export const ZONES: ZoneDef[] = [
       { kind: 'angler', count: 4, minDepth: 400, maxDepth: 700 },
       { kind: 'viperfish', count: 8, minDepth: 200, maxDepth: 700 },
       { kind: 'whaleshark', count: 2, minDepth: 30, maxDepth: 300 },
-      { kind: 'bluewhale', count: 3, minDepth: 25, maxDepth: 300 },
+      { kind: 'humpback', count: 3, minDepth: 25, maxDepth: 300 },
       { kind: 'giant', count: 1, minDepth: 450, maxDepth: 700 },
+      { kind: 'humpbackcalf', count: 1, minDepth: 25, maxDepth: 300 },
     ],
     islands: [{ x: 1650, name: 'Last Light Atoll', keeper: 'blonde' }],
     wrecks: [
@@ -537,11 +569,13 @@ export const ZONES: ZoneDef[] = [
     kelp: 40,
     coral: 10,
     rocks: 120,
+    starfish: 150,
     rugged: 1,
     vents: [{ x: 12000, half: 480, height: 110, flanks: 2 }, { x: 13000, half: 480, height: 130, flanks: 2 }, { x: 14700, half: 520, height: 140, flanks: 2 }, { x: 16000, half: 480, height: 110, flanks: 2 }, { x: 17000, half: 450, height: 120, flanks: 1 }],
     caves: [{
       name: 'Trench Hollows',
       stones: 220,
+      starfish: 110,
       fixed: true,
       x0: 0,
       x1: 6700,
@@ -580,7 +614,8 @@ export const ZONES: ZoneDef[] = [
     layoutWidth: 44100,
     stretch: { at: TRENCH_AT, by: TRENCH_ADD, savedMap: { widths: [44100, 54300], rows: 494 } },
     chop: { from: 25000, full: 34000 },
-    crabPocket: { x: 17500, half: 400, count: 30 },
+    shy: { from: MOUNTAIN_CLEAR, kinds: ['whale', 'whitewhale', 'bluewhale', 'bluecalf', 'humpback', 'humpbackcalf', 'orca', 'orcacalf', 'whaleshark', 'giant', 'colossal', 'bigfin'] },
+    crabPocket: { x: 17500, half: 400, count: 30, ribs: 5 },
     clearSky: [21000, 24000],
     floor: ABYSSAL_FLOOR,
     sky: ['#9FB8E6', '#E6EEFF'],
@@ -591,9 +626,10 @@ export const ZONES: ZoneDef[] = [
     lootCap: 890,
     floorLoot: [{ kind: 'diamond', count: 2 }],
     caveIdol: true,
+    valleyLoot: { x: 3300, chance: 0.7, kinds: ['gem', 'giantpearl'] },
     creatures: [
       { kind: 'crab', count: 34, minDepth: 5, maxDepth: 3999 },
-      { kind: 'spidercrab', count: 4, minDepth: 60, maxDepth: 600 },
+      { kind: 'spidercrab', count: 3, upTo: true, minDepth: 60, maxDepth: 600 },
       { kind: 'fish', count: 9, minDepth: 20, maxDepth: 400 },
       { kind: 'bluetang', count: 6, minDepth: 20, maxDepth: 150 },
       { kind: 'clownfish', count: 4, minDepth: 20, maxDepth: 110 },
@@ -603,8 +639,8 @@ export const ZONES: ZoneDef[] = [
       { kind: 'squid', count: 5, minDepth: 500, maxDepth: 1300 },
       { kind: 'angler', count: 12, minDepth: 1000, maxDepth: 3700 },
       { kind: 'viperfish', count: 12, minDepth: 200, maxDepth: 2600 },
-      { kind: 'whale', count: 3, minDepth: 400, maxDepth: 1100 },
-      { kind: 'whitewhale', count: 1, minDepth: 400, maxDepth: 1100 },
+      { kind: 'whale', count: 3, minDepth: 900, maxDepth: 1500 },
+      { kind: 'whitewhale', count: 1, minDepth: 900, maxDepth: 1500 },
       { kind: 'shark', count: 3, minDepth: 40, maxDepth: 400 },
       { kind: 'orca', count: 5, minDepth: 60, maxDepth: 450 },
       { kind: 'orcacalf', count: 3, minDepth: 60, maxDepth: 450 },
@@ -612,6 +648,10 @@ export const ZONES: ZoneDef[] = [
       { kind: 'bluewhale', count: 3, minDepth: 25, maxDepth: 300 },
       { kind: 'colossal', count: 3, minDepth: 1000, maxDepth: 1450 },
       { kind: 'bigfin', count: 3, minDepth: 1050, maxDepth: 1300 },
+      { kind: 'humpback', count: 2, minDepth: 25, maxDepth: 300 },
+      { kind: 'bluecalf', count: 1, minDepth: 25, maxDepth: 300 },
+      { kind: 'humpbackcalf', count: 1, minDepth: 25, maxDepth: 300 },
+      { kind: 'giant', count: 2, minDepth: 1000, maxDepth: 1450 },
     ],
     islands: [
       { x: 2250, name: 'Palm Atoll', keeper: 'blueshirt', gear: ['electrolysis'] },
@@ -631,7 +671,8 @@ export const ZONES: ZoneDef[] = [
     caves: [{
       name: 'Trench Pocket',
       stones: 6,
-      x0: 10450,
+      starfish: 3,
+      x0: 7000,
       x1: 13850,
       hill: { x: 13700, half: 0, ramp: 1, height: 0 },
       passages: [
@@ -643,10 +684,29 @@ export const ZONES: ZoneDef[] = [
         { pts: [[10950, 3185]], r: 260, loot: 2, kinds: ['gem', 'diamond'] },
         { pts: [[12750, 3105], [12750, 3060], [12600, 3020], [12600, 2990]], r: 190 },
         { pts: [[12600, 2985]], r: 250 },
+        { pts: [[12600, 2985], [12560, 2900], [12300, 2860], [12000, 2870], [11800, 2905], [11600, 2945]], r: 190 },
+        { pts: [[11600, 2945], [11350, 2915], [11120, 2965], [11330, 3018], [11600, 2990], [11600, 2945]], r: 95 },
+        { pts: [[11600, 2990], [11900, 3012], [12200, 3020], [12450, 3015], [12600, 3020]], r: 95 },
+        { pts: [[11110, 2965]], r: 210 },
+        { pts: [[10950, 3185], [10700, 3210], [10450, 3195], [10350, 3225]], r: 190 },
+        { pts: [[10150, 3240]], r: 420, formations: [2, 3] },
+        { pts: [[9650, 3228]], r: 480, formations: [3, 3] },
+        { pts: [[9150, 3255]], r: 440, loot: 2, late: true, formations: [2, 4] },
+        { pts: [[8650, 3235]], r: 470, formations: [3, 3] },
+        { pts: [[8150, 3250]], r: 400, formations: [2, 2] },
+        { pts: [[7900, 3255], [7700, 3215], [7500, 3255], [7680, 3300], [7900, 3255]], r: 95 },
+        { pts: [[7300, 3250]], r: 260, loot: 1, late: true },
+        { pts: [[9850, 3195], [9780, 3158], [9600, 3140], [9420, 3150], [9300, 3205]], r: 95 },
+        { pts: [[10150, 3268], [10100, 3355], [9850, 3395], [9650, 3345], [9700, 3272]], r: 95 },
+        { pts: [[12050, 3245], [12120, 3320], [12350, 3385], [12650, 3400], [12900, 3372]], r: 190 },
+        { pts: [[12900, 3372], [13050, 3420], [13100, 3500], [12900, 3560], [12650, 3530], [12450, 3470], [12350, 3385]], r: 95 },
+        { pts: [[12650, 3530], [12600, 3620], [12400, 3680], [12250, 3640], [12300, 3560], [12450, 3470]], r: 95 },
+        { pts: [[12400, 3690]], r: 240, loot: 1, late: true },
       ],
     }, {
       name: 'Graveyard Loop',
       stones: 30,
+      starfish: 15,
       fixed: true,
       x0: 0,
       x1: 6700,
@@ -658,19 +718,29 @@ export const ZONES: ZoneDef[] = [
         { pts: [[3350, 1205], [3340, 1330], [3350, 1460]], r: 190 },
         { pts: [[3350, 1500]], r: 450, hole: 150 },
         { pts: [[3350, 1540], [3420, 1630], [3500, 1710]], r: 190 },
-        { pts: [[4300, 1190], [4350, 1390]], r: 95 },
-        { pts: [[4350, 1390]], r: 280, loot: 1, kinds: ['giantpearl'] },
-        { pts: [[1800, 1270], [1850, 1450]], r: 95 },
-        { pts: [[1850, 1450]], r: 260, loot: 1 },
+        { pts: [[4300, 1190], [4210, 1180], [4130, 1125], [4000, 1105], [3900, 1055]], r: 95 },
+        { pts: [[3880, 1050]], r: 210, loot: 1, kinds: ['giantpearl'] },
+        { pts: [[1800, 1270], [1850, 1425]], r: 95 },
+        { pts: [[1830, 1345], [1600, 1352], [1400, 1405], [1600, 1450], [1850, 1425]], r: 95 },
+        { pts: [[1400, 1405]], r: 200, loot: 1 },
+        { pts: [[3350, 1395], [2950, 1380], [2550, 1395], [2150, 1375], [1830, 1348]], r: 95 },
         { pts: [[1100, 1670], [950, 1860]], r: 95 },
         { pts: [[950, 1860]], r: 270, loot: 1 },
         { pts: [[2700, 1670], [2750, 1890]], r: 95 },
         { pts: [[2750, 1890]], r: 300, loot: 2, kinds: ['gem'] },
+        { pts: [[950, 1860], [1200, 1850], [1450, 1818], [1700, 1812], [1950, 1788], [2200, 1802], [2450, 1840], [2750, 1890]], r: 95 },
+        { pts: [[2950, 1505], [2750, 1532], [2550, 1522], [2400, 1560], [2230, 1585]], r: 95 },
+        { pts: [[2150, 1590]], r: 230, loot: 1 },
       ],
     }],
     kelp: 0,
     rocks: 270,
-    beds: [{ x0: 42400, x1: 44600, rocks: 30 }],
+    starfish: 300,
+    beds: [
+      { x0: 42400, x1: 44600, rocks: 30, starfish: 24 },
+      { x0: 1500, x1: 3100, coral: 24, kelp: 36 },
+      { x0: 3600, x1: 4900, coral: 24, kelp: 36 },
+    ],
     rugged: 1,
   },
   {
@@ -678,13 +748,13 @@ export const ZONES: ZoneDef[] = [
     baseZoom: 0.9,
     islandWidth: 1,
     map: { x: 330, y: 165 },
-    width: 29000,
+    width: FROZEN_WIDTH,
     floor: FROZEN_FLOOR,
     sky: ['#9FD6F2', '#EAF8FF'],
     water: ['#6FDCEC', '#0C3F86'],
     ground: ['#DCEFF9', '#3E5A8C'],
     darkness: [25, 420],
-    polar: { bergs: [[6000, 0.35], [7100, 0.5], [8000, 0.7], [26800, 1], [28000, 1.1]], iceFrom: 5700, giant: { x: 9000, half: 340 }, shelf: { x0: 11000, x1: 24500, height: 624 }, shipZoom: { at: 10350, zoom: 0.5 }, peaks: 26200, ridges: [10000, 14000], vessel: { x: 25900 } },
+    polar: { bergs: [[6000, 0.35], [7100, 0.5], [8000, 0.7], [26800, 1], [28000, 1.1], [31000, 0.8], [34500, 1.2]], iceFrom: 5700, giant: { x: 9000, half: 340 }, shelf: { x0: 11000, x1: 24500, height: 624 }, shipZoom: { at: 10350, zoom: 0.5 }, peaks: 26200, ridges: [10000, 14000], vessel: { x: 25900 } },
     items: 85,
     floorLoot: [
       { kind: 'anchor', count: 4 },
@@ -700,11 +770,23 @@ export const ZONES: ZoneDef[] = [
       { kind: 'orcacalf', count: 2, minDepth: 90, maxDepth: 400 },
       { kind: 'bluewhale', count: 2, minDepth: 25, maxDepth: 300 },
       { kind: 'narwhal', count: 1, group: [2, 2], minDepth: 20, maxDepth: 70, range: [26700, 28600] },
+      { kind: 'bluecalf', count: 1, minDepth: 25, maxDepth: 300 },
+      { kind: 'humpback', count: 2, minDepth: 25, maxDepth: 300 },
+      { kind: 'humpbackcalf', count: 1, minDepth: 25, maxDepth: 300 },
+      { kind: 'penguin', count: 2, group: [2, 3], minDepth: 3, maxDepth: 40, range: [7800, 11000] },
+      { kind: 'silverfish', count: 4, group: [6, 9], minDepth: 3, maxDepth: 35, range: [7400, 11400] },
+      { kind: 'whale', count: 2, minDepth: 900, maxDepth: 1500 },
+      { kind: 'colossal', count: 2, minDepth: 1000, maxDepth: 1450 },
+      { kind: 'giant', count: 2, minDepth: 1000, maxDepth: 1450 },
+      { kind: 'leopardseal', count: 2, minDepth: 3, maxDepth: 50, range: [7000, 12000] },
     ],
+    shy: { to: 30000, kinds: ['whale', 'bluewhale', 'bluecalf', 'humpback', 'humpbackcalf', 'orca', 'orcacalf', 'giant', 'colossal'] },
+    land: { from: 36200, height: 450 },
     islands: [],
     wrecks: [{ x: 3400, kind: 'galleon' }],
     kelp: 0,
     rocks: 170,
+    starfish: 90,
   },
   {
     name: 'Crimson Sea',
@@ -767,6 +849,7 @@ export const ZONES: ZoneDef[] = [
     wrecks: [],
     kelp: 0,
     rocks: 70,
+    starfish: 60,
   },
   {
     name: 'Catalog',

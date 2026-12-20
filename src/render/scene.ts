@@ -4,6 +4,7 @@ import { ZONES, VESSEL_ICE } from '../data/zones';
 import type { WreckKind } from '../data/zones';
 import { RADIO_FX_SWITCH, SHIP_MARGIN, ISLAND_WIDTH, COCKPIT_MIN, FLICKER_TIME, IMPLODE_COLLAPSE, PX_PER_M, SONAR_RING_SPEED, SHARK_SONAR_RANGE, SUB_DOCK_OFFSET, SWALLOW_CLOSE, CRACK_TIME, HOOK_DROP } from '../config';
 import { STATS, UPGRADES } from '../data/upgrades';
+import { DEPTH_ZONES, LANDMARKS } from '../data/depthZones';
 import { ITEMS } from '../data/items';
 import { CATALOG } from '../data/catalog';
 import { drawKeeper } from '../art/keepers';
@@ -18,13 +19,13 @@ import { ULYSSES_SCALE } from '../art/ulysses';
 import { TRITON_DOME } from '../art/triton';
 import { drawVessel, drawIceChunk, drawVesselCrust } from '../art/vessel';
 import { drawClawArm, drawClawHead, drawHook } from '../art/claw';
-import { drawShip, drawIsland, dockPoles, drawCloud, cloudShape, drawBuoy, drawPortal, drawPortalStone, drawWreck, drawDeco, CRANE_TIP, SHIP_LAMPS } from '../art/scenery';
+import { drawShip, drawIsland, dockPoles, drawCloud, cloudShape, drawBuoy, drawPortal, drawPortalStone, drawWreck, drawDeco, drawFormation, CRANE_TIP, SHIP_LAMPS } from '../art/scenery';
 import { drawRig, drawRigGlow, RIG_LAMPS, RIG_REACH, RIG_RISER } from '../art/rig';
 import { BACKGROUND_KINDS, CREATURE_EXTENT, anglerRelSize } from '../data/creatures';
 import { drawCreature, drawLureBulb, anglerLure, lureGlow, leviathanGlows, drawLeviathanGlows } from '../art/creatures';
 import { drawItem, drawSparkle, drawStink } from '../art/items';
 import { drawRainFall, drawRainRipples, drawSnowFall } from './weather';
-import { drawPolarSky, drawPolarUnder, drawPolarFloes, drawPolarGiant, clipToGiant, drawShelf, drawShelfFar, clipOutsideShelf, drawShelfSplash } from '../art/polar';
+import { drawLandPenguins, drawPolarSky, drawPolarUnder, drawPolarFloes, drawPolarGiant, clipToGiant, drawShelf, drawShelfFar, clipOutsideShelf, drawShelfSplash, drawShelfPenguins, drawPenguinPerch } from '../art/polar';
 import { waveY, swellY, chopAt, setSea, mixColor, lerp, clamp, wrapBubble } from '../util';
 import { BACK_LAYERS, type AirPocket } from '../game/world';
 import { daylight, moonPhase } from './daylight';
@@ -32,7 +33,7 @@ import { drawStars, drawShootingStar, drawAirplane, drawMoon, MOON_RADIUS } from
 import { lightCover, type Light } from './lighting';
 import { FrontLayer } from './frontLayer';
 
-const WRECK_EXTENT: Record<WreckKind, number> = { sloop: 220, galleon: 440, containers: 340, freighter: 1700, titanic: 1500 };
+const WRECK_EXTENT: Record<WreckKind, number> = { sloop: 220, galleon: 440, containers: 340, freighter: 1700, titanic: 1000 };
 const DIM_W = 640;
 const DIM_H = 560;
 const DIM_OX = 320;
@@ -553,6 +554,42 @@ function drawShipPing(ctx: CanvasRenderingContext2D, x: number, y: number, age: 
 
 const crabCover = new FrontLayer();
 
+function drawDepthLines(g: Game, oy: number, k: number) {
+  const { ctx } = g;
+  const u = g.view.ui * g.view.dpr;
+  const lines = [
+    ...DEPTH_ZONES.filter((z) => z.from > 0).map((z) => ({ m: z.from, text: z.name, zone: true })),
+    ...LANDMARKS.map((l) => ({ m: l.m, text: `${l.name} · ${l.m.toLocaleString()} m`, zone: false })),
+  ];
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.font = `700 ${11 * u}px Fredoka, Nunito, sans-serif`;
+  ctx.textBaseline = 'bottom';
+  ctx.lineJoin = 'round';
+  const w = g.canvas.width;
+  for (const l of lines) {
+    const y = l.m * PX_PER_M * k + oy;
+    if (y < -20 * u || y > g.canvas.height + 20 * u) continue;
+    ctx.setLineDash(l.zone ? [10 * u, 6 * u] : [2 * u, 7 * u]);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = (l.zone ? 2 : 2.5) * u;
+    ctx.strokeStyle = l.zone ? 'rgba(255,255,255,0.55)' : 'rgba(255,214,102,0.6)';
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const x = w - 14 * u;
+    ctx.textAlign = 'right';
+    ctx.lineWidth = 4 * u;
+    ctx.strokeStyle = 'rgba(10,20,60,0.75)';
+    ctx.strokeText(l.text, x, y - 4 * u);
+    ctx.fillStyle = l.zone ? '#E8F6FF' : '#FFE29A';
+    ctx.fillText(l.text, x, y - 4 * u);
+  }
+  ctx.restore();
+}
+
 export function renderScene(g: Game) {
   updateArrivalHint(g);
   const { ctx, view, cam, world, t } = g;
@@ -840,12 +877,14 @@ export function renderScene(g: Game) {
     ctx.restore();
   }
 
+  if (def.polar?.shelf) drawShelfFar(ctx, { left, right }, cam.x, def.polar.shelf, night, def.sky[1], water1);
+
   // Background creatures drift behind the sea floor and scenery.
   for (const c of world.creatures) if (inView(c.x, CREATURE_EXTENT[c.kind]) && BACKGROUND_KINDS.includes(c.kind)) drawCreature(ctx, c);
 
   if (def.polar?.shelf) {
-    drawShelfFar(ctx, { left, right }, cam.x, def.polar.shelf, night, def.sky[1], water1);
     drawShelf(ctx, { left, right, top, bottom }, def.polar.shelf, world.caveBlobs, night, water1, def.ground[1]);
+    drawShelfPenguins(ctx, { left, right }, def.polar.shelf, t, night);
   }
 
   // Sea floor
@@ -904,6 +943,7 @@ export function renderScene(g: Game) {
     ctx.beginPath();
     for (let x = Math.floor((left - 30) / 12) * 12; x <= right + 30; x += 12) ctx.lineTo(x, world.floorAt(x) + 2);
     ctx.stroke();
+    if (def.land) drawLandPenguins(ctx, { left, right }, def.land, world.width, (x) => world.floorAt(x), t, night);
 
     if (def.caves?.some((c) => right > c.x0 - 200 && left < c.x1 + 200)) {
       ctx.save();
@@ -941,6 +981,13 @@ export function renderScene(g: Game) {
         ctx.translate(d.x, d.y + 2 + 10 * d.size);
         drawDimmed(ctx, world.atMouth(d.x, d.y), (c) => drawDeco(c, d.kind, d.size, d.tint, t, 0, space));
         ctx.restore();
+      }
+      ctx.fillStyle = mixColor(def.ground[1], '#050A1E', 0.4);
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+      ctx.lineWidth = 2;
+      for (const f of world.formations) {
+        if (!inView(f.x) || !world.caveShown(f.x, f.y)) continue;
+        drawFormation(ctx, f, ctx.fillStyle as string, ctx.strokeStyle as string);
       }
       for (const p of world.airPockets) drawAirPocket(ctx, p, t, mixColor(def.ground[1], '#050A1E', 0.52), g.sub);
       ctx.restore();
@@ -1008,6 +1055,13 @@ export function renderScene(g: Game) {
       ctx.fillStyle = '#B98552';
       ctx.fillRect(k.x - 100, -22, 200, 12);
       drawKeeper(ctx, k.id, k.x, -22, 300);
+    }
+    for (const p of CATALOG.perches) {
+      if (!inView(p.x, 160)) continue;
+      ctx.save();
+      ctx.translate(p.x, waveY(p.x, t) * 0.8 + 2);
+      drawPenguinPerch(ctx, t, night);
+      ctx.restore();
     }
     for (const e of CATALOG.terrain) {
       if (!e.portal || !inView(e.x, 120)) continue;
@@ -1818,6 +1872,8 @@ export function renderScene(g: Game) {
   }
   ctx.globalAlpha = 1;
   ctx.textAlign = 'left';
+
+  if (g.depthLines && diving) drawDepthLines(g, oy, k);
 
   // Screen effects
   ctx.setTransform(1, 0, 0, 1, 0, 0);

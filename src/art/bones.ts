@@ -1,14 +1,14 @@
 import { rrect } from '../util';
 
 /**
- * Reusable sea-floor remains of marine animals: whale skulls and skeletons, shark jaws, fish skeletons.
+ * Reusable sea-floor remains of marine animals: whale skulls and skeletons, fish skeletons.
  * Each is drawn lying on the ground, facing right, with the origin at its base.
  */
-export type BoneKind = 'skull' | 'jaw' | 'fish' | 'ribs' | 'spine' | 'bone' | 'skeleton';
+export type BoneKind = 'skull' | 'fish' | 'ribs' | 'spine' | 'bone' | 'skeleton';
 
-export const BONE_KINDS: BoneKind[] = ['skull', 'jaw', 'fish', 'ribs', 'spine', 'bone', 'skeleton'];
+export const BONE_KINDS: BoneKind[] = ['skull', 'fish', 'ribs', 'spine', 'bone', 'skeleton'];
 /** How often each piece turns up when a zone scatters bones; they add up to 1. */
-export const BONE_WEIGHTS: Record<BoneKind, number> = { skull: 0.14, jaw: 0.16, fish: 0.2, ribs: 0.14, spine: 0.1, bone: 0.16, skeleton: 0.1 };
+export const BONE_WEIGHTS: Record<BoneKind, number> = { skull: 0.16, fish: 0.24, ribs: 0.16, spine: 0.12, bone: 0.18, skeleton: 0.14 };
 
 const BONE = '#EDE6D6';
 const SHADE = '#CDC3AE';
@@ -68,34 +68,6 @@ function whaleSkull(ctx: CanvasRenderingContext2D) {
   ctx.moveTo(-58, -38);
   ctx.quadraticCurveTo(-54, -52, -34, -53);
   ctx.stroke();
-}
-
-/** A shark's open jaws with rows of triangular teeth, about 62 px across. */
-function sharkJaw(ctx: CanvasRenderingContext2D) {
-  const arc = (dir: 1 | -1) => {
-    ctx.fillStyle = SHADE;
-    ctx.beginPath();
-    ctx.moveTo(-30, dir * -4);
-    ctx.quadraticCurveTo(0, dir * -40, 30, dir * -4);
-    ctx.quadraticCurveTo(0, dir * -18, -30, dir * -4);
-    ctx.fill();
-    ctx.fillStyle = '#FBF8EE';
-    for (let i = 0; i < 9; i++) {
-      const u = -0.8 + i * 0.2;
-      const x = u * 28;
-      const y = dir * (-4 - (1 - u * u) * 15);
-      ctx.beginPath();
-      ctx.moveTo(x - 3.2, y);
-      ctx.lineTo(x, y - dir * -7.5);
-      ctx.lineTo(x + 3.2, y);
-      ctx.closePath();
-      ctx.fill();
-    }
-  };
-  ctx.translate(0, -26);
-  arc(1);
-  ctx.translate(0, 8);
-  arc(-1);
 }
 
 /** A fish skeleton about 80 px long: skull, backbone, ribs and a forked tail. */
@@ -235,9 +207,6 @@ export function drawBones(ctx: CanvasRenderingContext2D, kind: BoneKind, size: n
   if (kind === 'skull') {
     ctx.rotate(tilt);
     whaleSkull(ctx);
-  } else if (kind === 'jaw') {
-    ctx.rotate(tilt);
-    sharkJaw(ctx);
   } else if (kind === 'fish') {
     ctx.rotate(tilt);
     fishSkeleton(ctx);

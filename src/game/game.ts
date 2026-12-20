@@ -7,6 +7,7 @@ import { Input } from "./input";
 import { World, FLOOR_SLOT, CHEST_SLOT, MAX_SLOPE, CLIMB_PROBE, climbPace, type Creature, type ItemInst } from "./world";
 import { updateWreckFx } from "./wreckfx";
 import { updateCreature } from "./creatures";
+import { clearShip } from "./surfacing";
 import { DAY_SECONDS, NOON, START_DAY, daylight } from "../render/daylight";
 import { rainAt } from "../render/weather";
 import { AudioManager, distanceGain } from "./audio";
@@ -166,7 +167,7 @@ export interface Popup {
   life: number;
 }
 
-const WRECK_SONAR_RADIUS: Record<WreckKind, number> = { sloop: 250, galleon: 450, containers: 400, freighter: 1400, titanic: 1400 };
+const WRECK_SONAR_RADIUS: Record<WreckKind, number> = { sloop: 250, galleon: 450, containers: 400, freighter: 1400, titanic: 1000 };
 
 export interface Blip {
   x: number;
@@ -254,6 +255,9 @@ const KELP_SHIP_GAP = 10;
 const SHIP_HALF_LENGTH = 150;
 /** How far from an iceberg's edge the ship stops, in px. */
 const ICE_STOP = 175;
+/** How far past the shoreline the sub can push before it slides back, and how fast it slides (px/s). */
+const SHORE_SLIDE = 40;
+const SHORE_SLIDE_SPEED = 40;
 const VESSEL_DOCK_RANGE = 70;
 const ICE_DRIFT_SPEED = 70;
 const ICE_DRIFT_TAU = 2;
@@ -587,6 +591,8 @@ export class Game {
   private growlTimer = 0;
   /** Seconds of instrument glitching left in the Crimson Sea, and the wait until the next one. */
   glitch = 0;
+  /** Whether the depth meter's dashed zone and landmark lines are drawn across the screen. */
+  depthLines = false;
   /** Debug mode, from the test panel: the sub is four times as fast, passes through the terrain and harmful creatures, never runs out of air or battery, the water is fully lit, the camera is zoomed far out, the minimap is fully shown and the glitches are off. */
   debugFast = false;
   private deathGlitch: number | null = null;
@@ -651,7 +657,7 @@ export class Game {
     this.save = loaded ?? newSave();
     this.world = this.enterZone(this.save.zone);
     this.applyZoneSwitches(true);
-    this.ship.x = clamp(this.save.shipX, SHIP_MARGIN, this.world.width - SHIP_MARGIN);
+    this.ship.x = clamp(this.save.shipX, SHIP_MARGIN, this.world.shipEast);
     this.day = this.save.day;
     this.days = this.save.days;
     this.resetSub();
@@ -1090,7 +1096,7 @@ export class Game {
     this.world = this.enterZone(s.zone);
     this.switchStash = null;
     this.applyZoneSwitches(true);
-    this.ship.x = clamp(s.shipX, SHIP_MARGIN, this.world.width - SHIP_MARGIN);
+    this.ship.x = clamp(s.shipX, SHIP_MARGIN, this.world.shipEast);
     this.day = s.day;
     this.days = s.days;
     this.ship.vx = 0;
@@ -1558,7 +1564,7 @@ export class Game {
     const wantDark = this.world.def.space || daylight(this.day).night > 0.5 || deep;
     this.uiDark += ((wantDark ? 1 : 0) - this.uiDark) * damp(2.5, dt);
     this.audio.setPropeller(
-      !this.isShark && (this.driving || this.depthHeld),
+      this.mode === "diving" && !this.isShark && (this.driving || this.depthHeld),
       this.driving ? 1 + BOOST_ENGINE_VOLUME * this.subBoost : HOLD_MOTOR_VOLUME,
       1 + BOOST_ENGINE_PITCH * this.subBoost,
     );
@@ -1635,6 +1641,8 @@ export class Game {
       : null;
     const creatures = this.world.creatures;
     this.world.night = daylight(this.day).night > 0.5;
+    this.world.surfaceT = this.t;
+    this.world.shipX = this.ship.x;
     for (const c of creatures) {
       if (this.world.def.catalog && !c.free) c.phase += dt;
       else updateCreature(c, dt, this.world, c.state === "lurk" ? watch : target);
@@ -1643,10 +1651,38 @@ export class Game {
       if (creatures[i].state === "dead" && creatures[i].dying > DEATH_FADE_END)
         creatures.splice(i, 1);
     }
+    this.updateWhaleFx(dt);
     this.world.trackReveal(this.sub.x, this.sub.y, dt);
     this.updateExplored();
     this.updateEffects(dt);
     this.updateCamera(dt);
+  }
+
+  /** Moves the ship from the path of a surfacing whale, and turns the spray, splashes and blows it makes into particles and sound. */
+  private updateWhaleFx(dt: number) {
+    this.ship.x = clearShip(this.world, this.ship.x, dt);
+    const fx = this.world.surfFx;
+    if (!fx.length) return;
+    const listenX = this.mode === "diving" ? this.sub.x : this.ship.x;
+    const under = this.mode === "diving" && this.sub.y > 40;
+    const burst = (x: number, y: number, count: number, up: number, side: number, r: number) => {
+      for (let i = 0; i < count; i++) {
+        const life = 0.8 + Math.random() * 0.7;
+        this.foam.push({ x: x + (Math.random() - 0.5) * 10, y, vx: (Math.random() - 0.5) * side, vy: -up * (0.6 + Math.random() * 0.6), r: r * (0.6 + Math.random() * 0.8), life, max: life, spray: true });
+      }
+    };
+    for (const e of fx) {
+      const reach = Math.max(0, 1 - Math.abs(e.x - listenX) / 2600);
+      const pan = clamp((e.x - listenX) / 1500, -1, 1);
+      if (e.kind === "spray") burst(e.x, e.y, 2, 340 * Math.sqrt(e.size), 70 * e.size, 3.2);
+      else if (e.kind === "blow") this.audio.blow(reach * reach, pan, under);
+      else {
+        burst(e.x, e.y, Math.round(10 + 14 * e.size), 260 * Math.sqrt(e.size), 220 * e.size, 3);
+        const level = waveY(e.x, this.t);
+        this.foam.push({ x: e.x, y: level, vx: 0, vy: 0, r: 8 * e.size, life: 1.6, max: 1.6, spray: false });
+      }
+    }
+    fx.length = 0;
   }
 
   private stopShipCruise(why: string) {
@@ -1703,12 +1739,12 @@ export class Game {
     const x = this.ship.x + this.ship.vx * dt;
     const shelf = this.world.def.polar?.shelf;
     const lo = shelf && this.ship.x > shelf.x1 ? shelf.x1 + ICE_STOP : SHIP_MARGIN;
-    const hi = shelf && this.ship.x < shelf.x0 ? shelf.x0 - ICE_STOP : this.world.width - SHIP_MARGIN;
+    const hi = shelf && this.ship.x < shelf.x0 ? shelf.x0 - ICE_STOP : this.world.shipEast;
     this.ship.x = clamp(x, lo, hi);
     if (this.ship.x !== x) {
       this.ship.vx = 0;
       if (this.shipCruise) this.stopShipCruise("Cruise off: end of the line");
-      if (shelf && this.ship.x !== SHIP_MARGIN && this.ship.x !== this.world.width - SHIP_MARGIN && this.t - this.iceBumpAt > 5) {
+      if (shelf && this.ship.x !== SHIP_MARGIN && this.ship.x !== this.world.shipEast && this.t - this.iceBumpAt > 5) {
         this.iceBumpAt = this.t;
         this.say("An ice shelf blocks the way.", "#6CC5F0");
       }
@@ -1948,7 +1984,7 @@ export class Game {
     const x = ship.x + ship.vx * dt;
     const shelf = this.world.def.polar?.shelf;
     const lo = shelf && ship.x > shelf.x1 ? shelf.x1 + ICE_STOP : SHIP_MARGIN;
-    const hi = shelf && ship.x < shelf.x0 ? shelf.x0 - ICE_STOP : this.world.width - SHIP_MARGIN;
+    const hi = shelf && ship.x < shelf.x0 ? shelf.x0 - ICE_STOP : this.world.shipEast;
     ship.x = clamp(x, lo, hi);
     if (ship.x !== x && Math.abs(tx - ship.x) > 60) {
       ship.vx = 0;
@@ -2190,7 +2226,8 @@ export class Game {
 
     const px = s.x;
     const py = s.y;
-    s.x = clamp(s.x + s.vx * dt, 60, this.world.width - 60);
+    s.x = clamp(s.x + s.vx * dt, 60, this.world.subEast + SHORE_SLIDE);
+    if (this.world.def.land && s.x > this.world.subEast) s.vx = Math.min(s.vx, -SHORE_SLIDE_SPEED - (s.x - this.world.subEast) * 6);
     s.y += s.vy * dt;
     if (s.battery > 0 && moving) {
       s.battery = Math.max(0, s.battery - Math.hypot(s.x - px, s.y - py) * STATS.driveDrain[this.propellerLevel]);
@@ -3268,7 +3305,12 @@ export class Game {
       whitewhale: "Hit by the white whale!",
       orca: "Hit by an orca!",
       orcacalf: "",
+      bluecalf: "",
+      humpbackcalf: "",
       narwhal: "",
+      penguin: "",
+      leopardseal: "",
+      silverfish: "",
       viperfish: "Viperfish attack!",
       crab: "",
       spidercrab: "",
@@ -3276,6 +3318,7 @@ export class Game {
       manta: "",
       turtle: "",
       bluewhale: "",
+      humpback: "",
       whaleshark: "",
       bigfin: "",
       leviathan: "Swallowed whole!",
@@ -3299,6 +3342,7 @@ export class Game {
       manta: "",
       turtle: "",
       bluewhale: "",
+      humpback: "",
       whaleshark: "",
       bigfin: "",
       leviathan:
@@ -3310,8 +3354,13 @@ export class Game {
       whitewhale: "Legend or not, he is still a sperm whale: enormous and slow to turn. Keep clear of him.",
       orca: "Orcas cruise in a pod, but bump one and it will chase you until you dock or outrun it. Give them room.",
       orcacalf: "",
+      bluecalf: "",
+      humpbackcalf: "",
       viperfish: "Viperfish drift after you slowly, so you can easily swim clear. A bump takes one out.",
       narwhal: "",
+      penguin: "",
+      leopardseal: "",
+      silverfish: "",
       crab: "",
       spidercrab: "",
       fish: "",
@@ -3806,7 +3855,7 @@ export class Game {
       this.save.zone = tr.to.zone;
       this.world = this.enterZone(this.save.zone);
       this.applyZoneSwitches(false);
-      this.ship.x = tr.x ?? (tr.to.side === "west" ? SHIP_MARGIN + 40 : this.world.width - SHIP_MARGIN - 40);
+      this.ship.x = tr.x ?? (tr.to.side === "west" ? SHIP_MARGIN + 40 : this.world.shipEast - 40);
       this.ship.facing = tr.to.side === "west" ? 1 : -1;
       this.ship.vx = 0;
       this.resetSub();
@@ -3873,7 +3922,7 @@ export class Game {
     if (Math.abs(ship.vx) < 1) ship.vx = 0;
     const shelf = this.world.def.polar?.shelf;
     const lo = shelf && ship.x > shelf.x1 ? shelf.x1 + ICE_STOP : SHIP_MARGIN;
-    const hi = shelf && ship.x < shelf.x0 ? shelf.x0 - ICE_STOP : this.world.width - SHIP_MARGIN;
+    const hi = shelf && ship.x < shelf.x0 ? shelf.x0 - ICE_STOP : this.world.shipEast;
     const x = ship.x + ship.vx * dt;
     ship.x = clamp(x, lo, hi);
     if (ship.x !== x) ship.vx = 0;

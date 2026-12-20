@@ -111,7 +111,7 @@ const DIFFICULTIES: { id: Difficulty; name: string; blurb: string; icon: AvatarI
     icon: "turtle",
     name: "Kid",
     blurb:
-      "For little explorers: extra gear, air that makes itself, no crushing, and your haul is always safe. Stays on for the whole game.",
+      "For little explorers: extra gear, air that makes itself, depth safety to prevent implosion, and your haul is always safe. Stays on for the whole game.",
   },
   {
     id: "casual",
@@ -307,7 +307,7 @@ export class UI {
           <div class="dm-labels" id="dm-labels">${this.depthMeterLabels()}</div>
           <div class="dm-marker"><div class="panel dm-tag dm-here" id="dm-here"></div><b class="dm-depth" id="dm-depth">0 m</b><div class="dial-pop" id="pop-hold"><h4>Depth lock</h4><p>Press <kbd>E</kbd> or <kbd>?</kbd>, or click the reading, to hold your depth. It uses battery. Steer up or down to move, and it holds your new depth; press again to release.</p></div><div class="panel dm-tag dm-safe" id="dm-limit-tag"></div></div>
         </div>
-        <div class="dm-foot"><div class="panel dm-tag dm-zone" id="dm-next"></div></div>
+        <div class="dm-foot" id="dm-foot"><div class="dm-prev-clip"><div class="panel dm-tag dm-zone" id="dm-next"></div></div></div>
       </div>
       <canvas class="minimap" id="minimap" width="440" height="220"></canvas>
       <div class="map-hot"></div>
@@ -435,8 +435,9 @@ export class UI {
         void tag.offsetWidth;
         tag.classList.add("pop");
         this.game.audio.play("menuTick");
-        this.zoneDistance = !this.zoneDistance;
-        localStorage.setItem(ZONE_DIST_KEY, this.zoneDistance ? "1" : "0");
+        this.zoneMode = (this.zoneMode + 1) % 3;
+        localStorage.setItem(ZONE_DIST_KEY, String(this.zoneMode));
+        this.toast(["Zone distances", "Zone directions only", "Depth lines on"][this.zoneMode]);
       });
     this.root
       .querySelectorAll<HTMLElement>(".seg")
@@ -753,6 +754,7 @@ export class UI {
       this.deepestZone = 0;
       depth = 0;
     }
+    g.depthLines = diving && this.zoneMode === 2 && !this.dim;
     const zone = zoneIndexAt(depth);
     if (diving && zone > this.deepestZone) {
       this.deepestZone = zone;
@@ -812,7 +814,7 @@ export class UI {
     const next = DEPTH_ZONES[zone + 1];
     const meters = (m: number) => (Math.ceil(m / 10) * 10).toLocaleString();
     const up = zone > 0 ? DEPTH_ZONES[zone - 1] : null;
-    const exact = this.zoneDistance;
+    const exact = this.zoneMode !== 1;
     this.set(
       "dm-edges",
       `${zone}|${exact}|${next ? meters(next.from - depth) : ""}|${up ? meters(depth - DEPTH_ZONES[zone].from) : ""}`,
@@ -824,18 +826,19 @@ export class UI {
           prev.textContent = exact
             ? `${up.name} ${meters(depth - DEPTH_ZONES[zone].from)} m up`
             : `${up.name} above`;
-        $(this.root, "#dm-next").textContent = next
-          ? exact
+        $(this.root, "#dm-foot").classList.toggle("open", !!next);
+        if (next)
+          $(this.root, "#dm-next").textContent = exact
             ? `${next.name} in ${meters(next.from - depth)} m`
-            : `${next.name} below`
-          : DEPTH_ZONES[zone].name;
+            : `${next.name} below`;
       },
     );
   }
 
   // ---- HUD ---------------------------------------------------------------
 
-  private zoneDistance = localStorage.getItem(ZONE_DIST_KEY) !== "0";
+  /** 0 exact distances, 1 above / below only, 2 exact distances plus dashed depth lines on screen. */
+  private zoneMode = Number(localStorage.getItem(ZONE_DIST_KEY) ?? 0) || 0;
   private sounderMini = localStorage.getItem(SOUNDER_KEY) === "mini";
 
   private setSounderMini(mini: boolean) {
@@ -863,7 +866,12 @@ export class UI {
     const g = this.game;
     const el = $(this.root, "#sounder");
     const reading =
-      g.mode === "docked" && !g.intro && !g.travel && !g.shipBoosting && !g.shipSonarOff && !this.dim
+      g.mode === "docked" &&
+      !g.intro &&
+      !g.travel &&
+      !g.shipBoosting &&
+      !g.shipSonarOff &&
+      !this.dim
         ? g.sounding
         : null;
     el.hidden = !reading;
@@ -1041,7 +1049,14 @@ export class UI {
     this.set("cruise", `${cruiseLabel}|${cruising}|${this.touch}`, () => {
       const b = $(this.root, "#btn-cruise");
       b.hidden = !cruiseLabel || !this.touch;
-      const turn = g.shipCruise || g.mode === "docked" ? (g.shipCruise || g.ship.facing) < 0 ? 180 : 0 : cruiseDir < 0 ? -90 : 90;
+      const turn =
+        g.shipCruise || g.mode === "docked"
+          ? (g.shipCruise || g.ship.facing) < 0
+            ? 180
+            : 0
+          : cruiseDir < 0
+            ? -90
+            : 90;
       if (cruising) setRound(b, "stop", "Stop");
       else setRound(b, "cruise", cruiseLabel || "Cruise", turn);
     });
@@ -1059,7 +1074,9 @@ export class UI {
     if (this.touch) {
       const docked = !diving && !this.modalKind && !g.travel;
       const canAct = !this.modalKind && !g.travel;
-      const turn = diving ? Math.round((Math.atan2(g.clawDir().y, g.clawDir().x) * 180) / Math.PI / 5) * 5 : 0;
+      const turn = diving
+        ? Math.round((Math.atan2(g.clawDir().y, g.clawDir().x) * 180) / Math.PI / 5) * 5
+        : 0;
       this.set("t-dive", `${canAct}|${diving}|${turn}`, () => {
         const b = $(this.root, "#btn-dive");
         b.hidden = !canAct;
@@ -2371,7 +2388,9 @@ export class UI {
             return `<button type="button" class="pip${i <= worn ? " on" : ""}${i === worn ? " worn" : ""}${i <= lvl ? "" : " locked"}" data-equip="${id}:${target}" data-tip="${i <= lvl ? esc(text(i)) : "???"}"${i <= lvl ? "" : ' aria-disabled="true"'} aria-label="${esc(def.title + " " + (i <= lvl ? def.levels[i].name : "locked"))}"></button>`;
           })
           .join("");
-        const switchedOff = !(g.save.skin === "ulysses" || g.isShark) && ((id === "light" && g.save.lamp === "off") || (id === "sonar" && g.save.sonar === "off"));
+        const switchedOff =
+          !(g.save.skin === "ulysses" || g.isShark) &&
+          ((id === "light" && g.save.lamp === "off") || (id === "sonar" && g.save.sonar === "off"));
         const off = lvl > 0 && ((stepDown && worn === 0) || switchedOff);
         const pill = off ? "Off" : lvl >= topLevel(id) && worn === lvl ? "Maxed out" : "";
         const desc = `${text(worn)}${switchedOff && worn > 0 ? " (switched off)" : ""}`;

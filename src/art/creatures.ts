@@ -1,11 +1,14 @@
 import type { Creature } from '../game/world';
 import { drawCrab } from './crab';
+import { drawPenguinSwim } from './penguin';
+import { drawLeopardSeal } from './leopardSeal';
 import { drawSpiderCrab } from './spiderCrab';
 import { MONSTER_SCALE as MS, MONSTER_TRAIL } from '../config';
 import { leviathanSpine } from '../data/leviathan';
 import { mulberry32 } from '../util';
-import { WHALE_REAR_TOP, WHALE_REAR_BOTTOM, WHALE_TAIL } from './whaleShapes';
-import { FISH_FULL_SPEED, BIGFIN_SCALE, SQUID_SCALE, BLUE_WHALE_SCALE, WHITE_WHALE_SCALE, COLOSSAL_SCALE, GIANT_SCALE, GIANT_TENTACLE, SHARK_LENGTH, SHARK_SCALE, SKIN_SHARK_SCALE, sharkPace, greatWhiteScale, anglerScale, mantaScale, ORCA_SCALE, ORCA_CALF_SCALE, ORCA_TILT, STINGRAY_SCALE, HAMMERHEAD_SCALE, hammerheadSize, turtleScale, reefFishScale, viperfishScale, shadeOf, SHADE_COUNT, NARWHAL_SCALE, JELLY_SCALE, moonJellyScale, WHALE_SHARK_SCALE, WHALE_SCALE, whalePitch } from '../data/creatures';
+import { BLUE_BODY, BLUE_FLIPPER, BLUE_BOTTOM, BLUE_THROAT_TOP, BLUE_MOTTLE, BLUE_FLIPPER_MOTTLE } from './blueWhaleShapes';
+import { HUMPBACK_BODY, HUMPBACK_NEAR_FLIPPER, HUMPBACK_NEAR_RIM, HUMPBACK_FAR_FLIPPER, HUMPBACK_WHITE_TOP, HUMPBACK_TAIL } from './humpbackShapes';
+import { FISH_FULL_SPEED, BIGFIN_SCALE, SQUID_SCALE, BLUE_WHALE_SCALE, BLUE_CALF_SCALE, HUMPBACK_SCALE, HUMPBACK_CALF_SCALE, WHITE_WHALE_SCALE, COLOSSAL_SCALE, GIANT_SCALE, GIANT_TENTACLE, SHARK_LENGTH, SHARK_SCALE, SKIN_SHARK_SCALE, sharkPace, greatWhiteScale, anglerScale, mantaScale, ORCA_SCALE, ORCA_CALF_SCALE, ORCA_TILT, STINGRAY_SCALE, HAMMERHEAD_SCALE, hammerheadSize, turtleScale, reefFishScale, viperfishScale, shadeOf, SHADE_COUNT, NARWHAL_SCALE, PENGUIN_SCALE, LEOPARD_SEAL_SCALE, SILVERFISH_SCALE, JELLY_SCALE, moonJellyScale, WHALE_SHARK_SCALE, WHALE_SCALE, whalePitch, pitchOf } from '../data/creatures';
 
 const FISH = ['#FFB547', '#FF7A6B', '#7BDFF2', '#B9F18C'];
 
@@ -185,16 +188,43 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, part: L
       ctx.rotate(c.tilt ?? 0);
       drawSpiderCrab(ctx, c);
       break;
+    case 'penguin':
+      ctx.scale(c.facing * PENGUIN_SCALE, PENGUIN_SCALE);
+      ctx.rotate(pitchOf(c, 0.5, 30));
+      drawPenguinSwim(ctx, c.phase);
+      break;
+    case 'leopardseal':
+      ctx.scale(c.facing * LEOPARD_SEAL_SCALE, LEOPARD_SEAL_SCALE);
+      ctx.rotate(pitchOf(c, 0.3, 30));
+      drawLeopardSeal(ctx, c.phase);
+      break;
+    case 'silverfish':
+      ctx.scale(c.facing, 1);
+      ctx.rotate(pitchOf(c, 0.3, 30));
+      silverfish(ctx, c);
+      break;
     case 'narwhal':
       ctx.scale(c.facing, 1);
-      ctx.rotate(Math.max(-0.2, Math.min(0.2, Math.atan2(c.vy, Math.max(Math.abs(c.vx), 30)))));
+      ctx.rotate(pitchOf(c, 0.2, 30));
       narwhal(ctx, c);
       break;
     case 'bluewhale':
-      ctx.scale(c.facing * BLUE_WHALE_SCALE, BLUE_WHALE_SCALE);
-      ctx.rotate(Math.max(-0.12, Math.min(0.12, Math.atan2(c.vy, Math.max(Math.abs(c.vx), 30)))));
+    case 'bluecalf': {
+      const size = c.kind === 'bluewhale' ? BLUE_WHALE_SCALE : BLUE_CALF_SCALE;
+      ctx.scale(c.facing * size, size);
+      ctx.rotate(pitchOf(c, 0.12, 30));
       blueWhale(ctx, c);
       break;
+    }
+    case 'humpback':
+    case 'humpbackcalf': {
+      const size = c.kind === 'humpback' ? HUMPBACK_SCALE : HUMPBACK_CALF_SCALE;
+      ctx.scale(c.facing, 1);
+      ctx.rotate(pitchOf(c, 0.14, 30));
+      ctx.scale(-size, size);
+      humpback(ctx, c);
+      break;
+    }
     case 'whaleshark':
       ctx.scale(c.facing * WHALE_SHARK_SCALE, WHALE_SHARK_SCALE);
       ctx.rotate(Math.max(-0.1, Math.min(0.1, Math.atan2(c.vy, Math.max(Math.abs(c.vx), 30)))));
@@ -339,13 +369,18 @@ const WHITE_WHALE_SCARS = [
 ] as const;
 /** A sperm whale about 480 px long, facing right: a huge blocky head, a slim tail stock that curves down, and flukes that sway slowly. */
 function whale(ctx: CanvasRenderingContext2D, c: Creature, white = false) {
-  const sway = Math.sin(c.phase * 0.9) * 16;
+  const beat = REDUCED_MOTION ? 0 : Math.sin(c.phase * 0.9);
+  const wob = (p: [number, number]): [number, number] => {
+    const t = Math.max(0, (-48 - p[0]) / 200);
+    return [p[0], p[1] + beat * 28 * t * t];
+  };
   const dark = white ? '#B4C0CC' : '#263642';
   const mid = white ? '#D0D9E2' : '#364855';
   const light = white ? '#EAF0F5' : '#415663';
   const line = white ? '#6F8194' : '#0E1822';
   const eye = white ? '#2A3642' : '#0E1822';
-  const fill = (poly: [number, number][]) => {
+  const fill = (raw: [number, number][]) => {
+    const poly = raw.map(wob);
     const m = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     ctx.beginPath();
     ctx.moveTo(...m(poly[poly.length - 1], poly[0]));
@@ -378,9 +413,6 @@ function whale(ctx: CanvasRenderingContext2D, c: Creature, white = false) {
   ctx.beginPath();
   ctx.rect(-400, -200, 243, 400);
   ctx.clip();
-  ctx.translate(-160, -17);
-  ctx.rotate(sway * 0.004);
-  ctx.translate(160, 17);
   layers();
   ctx.restore();
 
@@ -461,9 +493,12 @@ function whale(ctx: CanvasRenderingContext2D, c: Creature, white = false) {
     ctx.lineWidth = 0.8;
     ctx.lineCap = 'round';
     for (const [x1, y1, cx, cy, x2, y2] of WHITE_WHALE_SCARS) {
+      const [a, b] = wob([x1, y1]);
+      const [m, n] = wob([cx, cy]);
+      const [e, f] = wob([x2, y2]);
       ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.quadraticCurveTo(cx, cy, x2, y2);
+      ctx.moveTo(a, b);
+      ctx.quadraticCurveTo(m, n, e, f);
       ctx.stroke();
     }
     ctx.restore();
@@ -912,82 +947,53 @@ function bigfin(ctx: CanvasRenderingContext2D, c: Creature) {
 }
 
 
-/** A blue whale about 620 px long before BLUE_WHALE_SCALE, facing right: a long slim blue-grey body, a pale pleated throat, a small dorsal fin near the tail, a broad flipper and big slow tail flukes. Points are traced from a side-view reference (left-facing, 1150 px long) and mirrored. */
+/** A blue whale about 1360 px long, facing right: a long slim mottled blue-grey body, a dark pleated throat, a small dorsal fin near the tail, a long flipper and twisted flukes. Shapes are the reference picture's own pixels (head at the right, 2140 px long); the rear half bends up and down like the humpback's. */
 function blueWhale(ctx: CanvasRenderingContext2D, c: Creature) {
-  const k = 0.54;
-  const P = (x: number, y: number): [number, number] => [(686 - x) * k, (y - 380) * k];
-  const smooth = (pts: [number, number][]) => {
-    const m = (a: [number, number], b: [number, number]) => P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-    ctx.moveTo(...m(pts[pts.length - 1], pts[0]));
-    pts.forEach((p, i) => ctx.quadraticCurveTo(...P(p[0], p[1]), ...m(p, pts[(i + 1) % pts.length])));
+  ctx.translate(-1080, -350);
+  const calf = c.kind === 'bluecalf';
+  const swing = REDUCED_MOTION ? 0 : Math.sin(c.phase * 0.7 * (calf ? 1.5 : 1));
+  const bend = (x: number, y: number): [number, number] => {
+    const t = Math.max(0, (1000 - x) / 990);
+    return [x, y + swing * 130 * t * t];
+  };
+  const skin = calf ? '#5D759A' : '#4D6483';
+  const outline = '#1B283B';
+  const smooth = (pts: [number, number][], warp = true) => {
+    const q = warp ? pts.map(([x, y]) => bend(x, y)) : pts;
+    const m = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    ctx.moveTo(...m(q[q.length - 1], q[0]));
+    q.forEach((p, i) => ctx.quadraticCurveTo(p[0], p[1], ...m(p, q[(i + 1) % q.length])));
     ctx.closePath();
   };
-  const sway = Math.sin(c.phase * 0.7);
-  const skin = '#6D82A1';
-  const dark = '#5A7292';
-  const belly = '#C5D8E8';
-  const shade = '#5B7090';
-  const glow = '#7B90AE';
-  const outline = '#3F5374';
-  /** The tail's inner end curves in toward the middle, so its edges stay hidden inside the body as it swings. */
-  const tailShape: [number, number][] = WHALE_TAIL.map(([x, y]) => {
-    const t = Math.max(0, (1010 - x) / 40);
-    return [x, y + (382 - y) * 0.13 * t * t];
-  });
-  ctx.save();
-  const [tx, ty] = P(1000, 382);
-  ctx.translate(tx, ty);
-  ctx.rotate(sway * 0.07);
-  ctx.translate(-tx, -ty);
-  ctx.fillStyle = skin;
-  ctx.beginPath();
-  smooth(tailShape);
-  ctx.fill();
-  const fade = (from: number, to: number, rgb: string) => {
-    const g = ctx.createLinearGradient(P(from, 0)[0], 0, P(to, 0)[0], 0);
-    g.addColorStop(0, `rgba(${rgb},0)`);
-    g.addColorStop(1, `rgba(${rgb},1)`);
-    return g;
+  const patches = (list: number[][], warp: boolean) => {
+    for (const f of list) {
+      ctx.beginPath();
+      for (let i = 0; i < f.length; i += 2) {
+        const [x, y] = warp ? bend(f[i], f[i + 1]) : [f[i], f[i + 1]];
+        if (i) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
   };
-  ctx.save();
-  ctx.beginPath();
-  smooth(tailShape);
-  ctx.clip();
-  ctx.strokeStyle = fade(1090, 1160, '91,112,144');
-  ctx.lineWidth = 10;
   ctx.lineJoin = 'round';
-  ctx.beginPath();
-  smooth(tailShape);
-  ctx.stroke();
-  ctx.fillStyle = shade;
-  ctx.beginPath();
-  smooth([[1088, 343], [1112, 336], [1142, 328], [1150, 330], [1140, 335], [1112, 343], [1090, 349]]);
-  ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.1;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  smooth(tailShape);
-  ctx.stroke();
-  ctx.restore();
-
-  const topEdge: [number, number][] = [
-    [112, 353], [200, 326], [300, 304], [335, 297], [362, 289], [388, 289], [415, 295], [500, 292], [650, 300], [800, 318],
-    ...WHALE_REAR_TOP,
-  ];
-  const bottomEdge: [number, number][] = [...WHALE_REAR_BOTTOM, [650, 452], [500, 465], [350, 462], [230, 440], [150, 400], [116, 366]];
   const body = () => {
     ctx.beginPath();
-    smooth([...topEdge, ...bottomEdge]);
+    smooth(BLUE_BODY);
   };
-  const edge = (pts: [number, number][]) => {
-    const m = (a: [number, number], b: [number, number]) => P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-    ctx.beginPath();
-    ctx.moveTo(...P(...pts[0]));
-    for (let i = 1; i < pts.length - 1; i++) ctx.quadraticCurveTo(...P(...pts[i]), ...m(pts[i], pts[i + 1]));
-    ctx.lineTo(...P(...pts[pts.length - 1]));
-  };
+  ctx.save();
+  ctx.translate(1400, 385);
+  ctx.rotate((REDUCED_MOTION ? 0 : Math.sin(c.phase * 0.5)) * 0.05);
+  ctx.translate(-1400, -385);
+  ctx.beginPath();
+  smooth(BLUE_FLIPPER, false);
+  ctx.restore();
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
   ctx.fillStyle = skin;
   body();
   ctx.fill();
@@ -995,117 +1001,278 @@ function blueWhale(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.save();
   body();
   ctx.clip();
-  ctx.fillStyle = shade;
-  ctx.beginPath();
-  smooth([[114, 358], [250, 349], [350, 362], [430, 392], [415, 404], [300, 366], [114, 362]]);
-  ctx.fill();
-  ctx.beginPath();
-  smooth([[430, 392], [560, 396], [700, 402], [850, 404], [930, 412], [990, 424], [930, 450], [430, 450]]);
-  ctx.fill();
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  smooth([[330, 330], [420, 317], [560, 312], [700, 320], [830, 334], [930, 346], [990, 354], [930, 372], [800, 378], [660, 382], [520, 374], [420, 364], [350, 350]]);
-  ctx.fill();
-  ctx.restore();
+  const back = ctx.createLinearGradient(0, 140, 0, 480);
+  back.addColorStop(0, 'rgba(14,26,44,0.35)');
+  back.addColorStop(0.45, 'rgba(14,26,44,0)');
+  back.addColorStop(1, 'rgba(14,26,44,0.3)');
+  ctx.fillStyle = back;
+  ctx.fillRect(0, 100, 2200, 480);
+  const speck = calf ? 0.11 : 0.26;
+  ctx.fillStyle = `rgba(142,164,194,${speck})`;
+  ctx.strokeStyle = `rgba(142,164,194,${speck})`;
+  ctx.lineWidth = 1.2;
+  patches(BLUE_MOTTLE, true);
 
-  ctx.save();
-  body();
-  ctx.clip();
-  ctx.fillStyle = belly;
+  const throat = ctx.createLinearGradient(0, 360, 0, 540);
+  throat.addColorStop(0, calf ? '#546C8D' : '#3A4D66');
+  throat.addColorStop(1, calf ? '#40566F' : '#2A394E');
+  ctx.fillStyle = throat;
   ctx.beginPath();
-  ctx.moveTo(...P(90, 360));
-  ctx.lineTo(...P(114, 360));
-  ctx.quadraticCurveTo(...P(300, 362), ...P(420, 402));
-  for (const [x, y] of [[560, 418], [700, 428], [850, 430], [940, 432], [1000, 426], [1030, 426], [1030, 540], [90, 540]]) ctx.lineTo(...P(x, y));
-  ctx.closePath();
+  smooth([...BLUE_THROAT_TOP, [2200, 620], [1100, 620]], false);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(70,95,135,0.6)';
-  ctx.lineWidth = 1.3;
-  for (let i = 0; i < 6; i++) {
+  const lastTop = BLUE_THROAT_TOP.length;
+  for (let i = 1; i <= 24; i++) {
+    const t = Math.pow(i / 25, 0.8);
+    ctx.strokeStyle = i % 2 ? 'rgba(12,22,36,0.4)' : 'rgba(150,172,200,0.2)';
+    ctx.lineWidth = i % 2 ? 2.4 : 1.8;
     ctx.beginPath();
-    ctx.moveTo(...P(130 + i * 14, 372 + i * 10));
-    ctx.quadraticCurveTo(...P(300, 400 + i * 10), ...P(485 + i * 2, 428 + i * 3));
+    for (let x = 1110; x <= 2140; x += 30) {
+      const top = lerpAt(BLUE_THROAT_TOP, x);
+      const y = top + (lerpAt(BLUE_BOTTOM, x) - top) * t;
+      if (x === 1110) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
     ctx.stroke();
   }
+  void lastTop;
   ctx.restore();
 
   ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.1;
-  ctx.lineJoin = 'round';
-  edge([...bottomEdge, ...topEdge]);
+  ctx.lineWidth = 3;
+  body();
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(40,60,95,0.7)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(...P(114, 360));
-  ctx.quadraticCurveTo(...P(300, 362), ...P(420, 402));
-  ctx.stroke();
-
-
-  drawBlowhole(ctx, ...P(379, 298.5), 18 * k, 4 * k, 0, 'rgba(30,48,80,0.75)');
-
-  ctx.save();
-  const [fx, fy] = P(475, 392);
-  ctx.translate(fx, fy);
-  ctx.rotate(Math.sin(c.phase * 0.5) * 0.06);
-  ctx.translate(-fx, -fy);
-  ctx.fillStyle = skin;
-  ctx.strokeStyle = dark;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(...P(432, 396));
-  ctx.bezierCurveTo(...P(430, 380), ...P(515, 380), ...P(522, 400));
-  ctx.bezierCurveTo(...P(530, 440), ...P(570, 490), ...P(565, 518));
-  ctx.bezierCurveTo(...P(560, 528), ...P(525, 526), ...P(505, 505));
-  ctx.bezierCurveTo(...P(470, 470), ...P(440, 430), ...P(432, 396));
-  ctx.closePath();
-  ctx.fill();
-  ctx.save();
-  const [px, py] = P(497, 450);
-  ctx.translate(px, py);
-  ctx.scale(0.6, 0.6);
-  ctx.translate(-px, -py);
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.moveTo(...P(432, 396));
-  ctx.bezierCurveTo(...P(430, 380), ...P(515, 380), ...P(522, 400));
-  ctx.bezierCurveTo(...P(530, 440), ...P(570, 490), ...P(565, 518));
-  ctx.bezierCurveTo(...P(560, 528), ...P(525, 526), ...P(505, 505));
-  ctx.bezierCurveTo(...P(470, 470), ...P(440, 430), ...P(432, 396));
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-  ctx.beginPath();
-  ctx.moveTo(...P(522, 400));
-  ctx.bezierCurveTo(...P(530, 440), ...P(570, 490), ...P(565, 518));
-  ctx.bezierCurveTo(...P(560, 528), ...P(525, 526), ...P(505, 505));
-  ctx.bezierCurveTo(...P(470, 470), ...P(440, 430), ...P(432, 396));
-  ctx.stroke();
-  ctx.restore();
-
-  const [ex, ey] = P(370, 360);
-  ctx.fillStyle = '#16233A';
-  ctx.beginPath();
-  ctx.arc(ex, ey, 3.4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.arc(ex + 1, ey - 1.1, 1.1, 0, Math.PI * 2);
-  ctx.fill();
   ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(30,48,80,0.85)';
-  ctx.lineWidth = 1.4;
+  /** The mouth line keeps its zigzag, but each corner is rounded off. */
+  const mouthLine = (pts: [number, number][]) => {
+    ctx.beginPath();
+    ctx.moveTo(...pts[0]);
+    for (let i = 1; i < pts.length - 1; i++) ctx.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+    ctx.lineTo(...pts[pts.length - 1]);
+    ctx.stroke();
+  };
+  ctx.strokeStyle = 'rgba(8,16,28,0.8)';
+  ctx.lineWidth = 4;
+  mouthLine(BLUE_THROAT_TOP.slice(5));
+  ctx.strokeStyle = 'rgba(180,198,222,0.35)';
+  mouthLine(BLUE_THROAT_TOP.slice(6).map(([x, y]): [number, number] => [x, y - 7]));
+
+  const sway = REDUCED_MOTION ? 0 : Math.sin(c.phase * 0.5);
+  ctx.save();
+  ctx.translate(1400, 385);
+  ctx.rotate(sway * 0.05);
+  ctx.translate(-1400, -385);
+  ctx.fillStyle = calf ? '#657DA1' : '#566D8C';
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(ex - 6.5, ey - 1);
-  ctx.quadraticCurveTo(ex, ey - 7, ex + 6.5, ey - 1.5);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(30,48,80,0.5)';
-  ctx.lineWidth = 1.1;
+  smooth(BLUE_FLIPPER, false);
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = `rgba(150,172,200,${speck})`;
+  ctx.strokeStyle = `rgba(150,172,200,${speck})`;
+  ctx.lineWidth = 1.2;
+  patches(BLUE_FLIPPER_MOTTLE, false);
+  ctx.restore();
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(8,16,28,0.55)';
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(ex - 5, ey + 3.5);
-  ctx.quadraticCurveTo(ex, ey + 6, ex + 5.5, ey + 3);
+  ctx.arc(1660, 362, 14, Math.PI * 1.1, Math.PI * 1.9);
   ctx.stroke();
+  ctx.fillStyle = '#0E1724';
+  ctx.beginPath();
+  ctx.arc(1660, 362, 6.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#C9D6E6';
+  ctx.beginPath();
+  ctx.arc(1662, 360, 2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+const HUMP_BEND = 1000;
+const HUMP_SWING = 105;
+const HUMP_THROAT_BOTTOM: [number, number][] = [[40, 372], [90, 408], [150, 412], [210, 431], [270, 464], [330, 491], [390, 505], [450, 514], [520, 522]];
+const HUMP_SNOUT_TOP: [number, number][] = [[60, 291], [90, 283], [120, 275], [150, 265], [180, 256], [210, 257], [240, 251], [270, 243], [300, 234]];
+const HUMP_BELLY_SPOTS: [number, number, number][] = [[767, 488, 6], [846, 488, 6], [891, 471, 4], [918, 462, 2.5], [940, 474, 3.5], [1021, 444, 4.5], [808, 497, 4]];
+const HUMP_FLIPPER_SPOTS: [number, number, number][] = [[735, 581, 6], [780, 556, 4.5], [822, 599, 5], [845, 620, 5], [875, 574, 3.5], [800, 622, 3.5]];
+
+function lerpAt(pts: [number, number][], x: number) {
+  if (x <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    if (x <= pts[i][0]) return pts[i - 1][1] + ((pts[i][1] - pts[i - 1][1]) * (x - pts[i - 1][0])) / (pts[i][0] - pts[i - 1][0]);
+  }
+  return pts[pts.length - 1][1];
+}
+
+/** A humpback whale facing right, about 690 px long at HUMPBACK_SCALE: a muted dark blue body, a pale pleated throat and belly, a knobbed snout, long scalloped flippers and broad flukes. Shapes are the reference picture's own pixels (head at the left, 1720 px long), mirrored by the caller; the rear half bends up and down so the flukes beat. */
+function humpback(ctx: CanvasRenderingContext2D, c: Creature) {
+  ctx.translate(-880, -400);
+  const swing = REDUCED_MOTION ? 0 : Math.sin(c.phase * 1.1 * (c.kind === 'humpbackcalf' ? 1.5 : 1));
+  const bend = (x: number, y: number): [number, number] => {
+    const t = Math.max(0, (x - HUMP_BEND) / (1760 - HUMP_BEND));
+    return [x, y + swing * HUMP_SWING * t * t];
+  };
+  const skin = c.kind === 'humpbackcalf' ? '#3C5C82' : '#2C4766';
+  const belly = '#B2C4D6';
+  const outline = '#122238';
+  const smooth = (pts: [number, number][], warp = true) => {
+    const q = warp ? pts.map(([x, y]) => bend(x, y)) : pts;
+    const m = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    ctx.moveTo(...m(q[q.length - 1], q[0]));
+    q.forEach((p, i) => ctx.quadraticCurveTo(p[0], p[1], ...m(p, q[(i + 1) % q.length])));
+    ctx.closePath();
+  };
+  const dots = (list: [number, number, number][], fill: string) => {
+    ctx.fillStyle = fill;
+    for (const [x, y, r] of list) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * 1.2, r, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  const flipper = (hinge: [number, number], angle: number, draw: () => void) => {
+    ctx.save();
+    ctx.translate(hinge[0], hinge[1]);
+    ctx.rotate(angle);
+    ctx.translate(-hinge[0], -hinge[1]);
+    draw();
+    ctx.restore();
+  };
+  const sway = REDUCED_MOTION ? 0 : Math.sin(c.phase * 0.5);
+  ctx.lineJoin = 'round';
+
+  flipper([700, 500], -sway * 0.05, () => {
+    ctx.fillStyle = '#9AB0C6';
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    smooth(HUMPBACK_FAR_FLIPPER, false);
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    dots(HUMP_FLIPPER_SPOTS, 'rgba(22,40,66,0.85)');
+    ctx.restore();
+    ctx.beginPath();
+    smooth(HUMPBACK_FAR_FLIPPER, false);
+    ctx.stroke();
+  });
+
+  const body = () => {
+    ctx.beginPath();
+    smooth(HUMPBACK_BODY);
+  };
+  flipper([560, 430], sway * 0.06, () => {
+    ctx.beginPath();
+    smooth(HUMPBACK_NEAR_RIM, false);
+  });
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.fillStyle = skin;
+  body();
+  ctx.fill();
+
+  ctx.save();
+  body();
+  ctx.clip();
+  const back = ctx.createLinearGradient(0, 130, 0, 340);
+  back.addColorStop(0, 'rgba(10,22,40,0.6)');
+  back.addColorStop(1, 'rgba(10,22,40,0)');
+  ctx.fillStyle = back;
+  ctx.fillRect(0, 100, 1800, 260);
+  ctx.fillStyle = 'rgba(58,90,126,0.55)';
+  ctx.beginPath();
+  smooth([[430, 285], [620, 238], [820, 232], [1050, 240], [1250, 268], [1420, 312], [1260, 336], [1020, 342], [800, 362], [600, 340], [470, 320]]);
+  ctx.fill();
+  const lower = ctx.createLinearGradient(0, 340, 0, 440);
+  lower.addColorStop(0, 'rgba(8,18,34,0)');
+  lower.addColorStop(1, 'rgba(8,18,34,0.4)');
+  ctx.fillStyle = lower;
+  ctx.fillRect(0, 340, 1800, 400);
+
+  ctx.fillStyle = belly;
+  ctx.beginPath();
+  smooth([...HUMPBACK_WHITE_TOP, [1440, 600], [30, 600]]);
+  ctx.fill();
+  const shadeBelly = ctx.createLinearGradient(0, 420, 0, 530);
+  shadeBelly.addColorStop(0, 'rgba(60,88,125,0)');
+  shadeBelly.addColorStop(1, 'rgba(60,88,125,0.35)');
+  ctx.fillStyle = shadeBelly;
+  ctx.fillRect(500, 420, 940, 120);
+
+  const throat = HUMPBACK_WHITE_TOP.slice(0, 7);
+  ctx.strokeStyle = 'rgba(70,98,135,0.6)';
+  ctx.lineWidth = 2.6;
+  for (let i = 1; i <= 6; i++) {
+    ctx.beginPath();
+    for (let x = 50; x <= 520; x += 30) {
+      const top = lerpAt(throat, x);
+      const y = top + ((lerpAt(HUMP_THROAT_BOTTOM, x) - top) * i) / 7;
+      if (x === 50) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  dots(HUMP_BELLY_SPOTS, 'rgba(20,36,62,0.8)');
+  ctx.restore();
+
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 3;
+  body();
+  ctx.stroke();
+
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(6,16,32,0.75)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  throat.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.stroke();
+
+  for (let i = 0; i < 10; i++) {
+    const x = 78 + i * 22;
+    ctx.fillStyle = '#34527A';
+    ctx.strokeStyle = 'rgba(8,20,38,0.7)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(x, lerpAt(HUMP_SNOUT_TOP, x) + 11 + (i % 2) * 14, 5.5 - (i % 2) * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  flipper([560, 430], sway * 0.06, () => {
+    ctx.fillStyle = '#8FA8C2';
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    smooth(HUMPBACK_NEAR_RIM, false);
+    ctx.fill();
+    ctx.fillStyle = '#27425F';
+    ctx.beginPath();
+    smooth(HUMPBACK_NEAR_FLIPPER, false);
+    ctx.fill();
+  });
+
+  ctx.strokeStyle = 'rgba(6,16,32,0.55)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(457, 358, 17, Math.PI * 1.08, Math.PI * 1.88);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(120,160,200,0.25)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(457, 358, 15, Math.PI * 0.2, Math.PI * 0.85);
+  ctx.stroke();
+  ctx.fillStyle = '#0B1626';
+  ctx.beginPath();
+  ctx.arc(457, 358, 8.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#E6EEF6';
+  ctx.beginPath();
+  ctx.arc(460, 355, 2.6, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 /** A sea turtle about 90 px long, facing right, seen from above and slightly to the side. Points are traced in px from a reference image. */
@@ -1706,6 +1873,193 @@ function finRays(ctx: CanvasRenderingContext2D, rays: [number, number, number, n
   }
 }
 
+const SILVER_TAIL: [number, number][] = [[-5, -37], [-60, -67], [-130, -94], [-100, -45], [-88, -20], [-100, 8], [-150, 70], [-70, 48], [5, 38]];
+const bezAt = (p: [number, number][], t: number): [number, number] => {
+  const u = 1 - t;
+  const f = (i: number) => u * u * u * p[0][i] + 3 * u * u * t * p[1][i] + 3 * u * t * t * p[2][i] + t * t * t * p[3][i];
+  return [f(0), f(1)];
+};
+
+function silverfish(ctx: CanvasRenderingContext2D, c: Creature) {
+  ctx.scale(SILVERFISH_SCALE, SILVERFISH_SCALE);
+  ctx.translate(-620, -250);
+  const fin = '#8e969a';
+  const ray = 'rgba(52,58,62,0.4)';
+  const dorsalEdge: [number, number][] = [[250, 215], [330, 190], [480, 165], [650, 152]];
+  const analEdge: [number, number][] = [[232, 288], [340, 350], [540, 415], [682, 430]];
+
+  const rays = (edge: [number, number][], from: [number, number], to: [number, number], n: number) => {
+    ctx.strokeStyle = ray;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      const [ex, ey] = bezAt(edge, t);
+      ctx.moveTo(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t);
+      ctx.lineTo(ex, ey);
+    }
+    ctx.stroke();
+  };
+
+  swimTail(ctx, [210, 252], c.phase, tailSwing(c, 12, FISH_FULL_SPEED), SILVER_TAIL, '#7a8286', (p) => {
+    ctx.beginPath();
+    p.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+  });
+
+  // long dorsal fin
+  ctx.fillStyle = fin;
+  ctx.beginPath();
+  ctx.moveTo(250, 222);
+  ctx.bezierCurveTo(330, 190, 480, 165, 650, 152);
+  ctx.lineTo(702, 208);
+  ctx.closePath();
+  ctx.fill();
+  rays(dorsalEdge, [255, 218], [700, 208], 26);
+
+  // spiny dorsal fin
+  ctx.fillStyle = '#7f878b';
+  ctx.beginPath();
+  ctx.moveTo(722, 208);
+  ctx.bezierCurveTo(725, 165, 726, 135, 730, 110);
+  ctx.bezierCurveTo(762, 125, 800, 168, 818, 202);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = ray;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 1; i < 6; i++) {
+    ctx.moveTo(722 + i * 16, 206);
+    ctx.lineTo(730 + i * 7, 122 + i * 12);
+  }
+  ctx.stroke();
+
+  // long anal fin
+  ctx.fillStyle = fin;
+  ctx.beginPath();
+  ctx.moveTo(232, 288);
+  ctx.bezierCurveTo(340, 350, 540, 415, 682, 430);
+  ctx.lineTo(728, 384);
+  ctx.lineTo(600, 366);
+  ctx.closePath();
+  ctx.fill();
+  rays(analEdge, [240, 292], [700, 372], 26);
+
+  // pelvic spike
+  ctx.fillStyle = '#767e82';
+  ctx.beginPath();
+  ctx.moveTo(924, 362);
+  ctx.quadraticCurveTo(910, 420, 866, 478);
+  ctx.quadraticCurveTo(932, 430, 954, 360);
+  ctx.closePath();
+  ctx.fill();
+
+  // body
+  const body = () => {
+    ctx.beginPath();
+    ctx.moveTo(1168, 238);
+    ctx.quadraticCurveTo(1150, 215, 1090, 212);
+    ctx.bezierCurveTo(1030, 205, 900, 205, 760, 205);
+    ctx.bezierCurveTo(560, 205, 380, 215, 250, 222);
+    ctx.lineTo(205, 225);
+    ctx.lineTo(205, 285);
+    ctx.bezierCurveTo(300, 320, 450, 350, 600, 368);
+    ctx.bezierCurveTo(720, 378, 850, 375, 930, 360);
+    ctx.bezierCurveTo(990, 350, 1040, 335, 1062, 305);
+    ctx.quadraticCurveTo(1085, 275, 1120, 262);
+    ctx.closePath();
+  };
+  const g = ctx.createLinearGradient(0, 205, 0, 378);
+  g.addColorStop(0, '#4b5155');
+  g.addColorStop(0.42, '#788085');
+  g.addColorStop(0.62, '#a9b0b3');
+  g.addColorStop(1, '#d4d9da');
+  ctx.fillStyle = g;
+  body();
+  ctx.fill();
+
+  ctx.save();
+  body();
+  ctx.clip();
+  // scales on the silver flank
+  ctx.strokeStyle = 'rgba(60,68,72,0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let row = 0; row < 4; row++) {
+    for (let x = 270 + (row % 2) * 17; x < 900; x += 34) {
+      const y = 262 + row * 24 + (x - 270) * 0.05;
+      ctx.moveTo(x, y - 13);
+      ctx.quadraticCurveTo(x + 15, y, x, y + 13);
+    }
+  }
+  ctx.stroke();
+  // darker cheek
+  ctx.fillStyle = 'rgba(40,46,50,0.28)';
+  ctx.beginPath();
+  ctx.moveTo(935, 205);
+  ctx.bezierCurveTo(905, 260, 915, 330, 975, 345);
+  ctx.lineTo(1100, 345);
+  ctx.lineTo(1100, 205);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // lateral line
+  ctx.strokeStyle = 'rgba(40,46,50,0.3)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(250, 250);
+  ctx.bezierCurveTo(450, 246, 700, 244, 930, 252);
+  ctx.stroke();
+
+  // pectoral fin
+  ctx.fillStyle = '#8a9296';
+  ctx.beginPath();
+  ctx.moveTo(738, 268);
+  ctx.bezierCurveTo(780, 264, 840, 272, 888, 296);
+  ctx.bezierCurveTo(870, 318, 840, 332, 805, 332);
+  ctx.bezierCurveTo(780, 310, 760, 290, 738, 268);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = ray;
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    ctx.moveTo(742 + i * 6, 270 + i * 8);
+    ctx.lineTo(884 - i * 8, 296 + i * 6);
+  }
+  ctx.stroke();
+
+  // gill cover and jaw
+  ctx.strokeStyle = 'rgba(30,36,40,0.7)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(935, 215);
+  ctx.bezierCurveTo(905, 260, 915, 325, 975, 338);
+  ctx.bezierCurveTo(1020, 345, 1050, 332, 1062, 318);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(1168, 240);
+  ctx.lineTo(1086, 264);
+  ctx.stroke();
+
+  // eye
+  ctx.fillStyle = '#c9ced0';
+  ctx.strokeStyle = '#33393d';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(1032, 240, 40, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#15181a';
+  ctx.beginPath();
+  ctx.arc(1032, 242, 19, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.beginPath();
+  ctx.arc(1025, 234, 5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function clownfish(ctx: CanvasRenderingContext2D, c: Creature) {
   const s = (clownShapes ??= buildClown());
   const k = 0.0198 * reefFishScale(c.tint);
@@ -1825,6 +2179,7 @@ function clownfish(ctx: CanvasRenderingContext2D, c: Creature) {
 const NARWHAL_SKIN = '#586877';
 const NARWHAL_BACK = '#434F5C';
 const NARWHAL_FIN = '#3E4955';
+const NARWHAL_LINE = '#1B232C';
 /** The lower edge of the dark mottled back, from the tail stock to the head. */
 const NARWHAL_MOTTLE: [number, number][] = [
   [204, 540], [204, 528], [207, 515], [220, 496], [228, 491], [217, 486], [228, 478], [241, 483], [253, 479], [270, 488], [286, 481], [296, 468], [312, 459], [332, 454], [356, 454],
@@ -1837,20 +2192,62 @@ const NARWHAL_SPOTS: [number, number, number, number, number][] = [[303, 453, 11
 /** The grey grooves spiralling up the tusk, each from its top end to its bottom end. */
 const NARWHAL_GROOVES: [number, number, number, number][] = [[746, 425, 736, 455], [769, 418, 759, 446], [791, 412, 781, 437], [813, 405, 803, 429], [835, 398, 827, 419], [854, 393, 847, 410], [874, 387, 868, 402], [897, 380, 893, 391], [918, 374, 915, 383]];
 
-function narwhal(ctx: CanvasRenderingContext2D, c: Creature) {
+function narwhal(rawCtx: CanvasRenderingContext2D, c: Creature) {
+  const swing = REDUCED_MOTION ? 0 : Math.sin(c.phase * 1.2);
+  const beat = swing;
+  const flap = REDUCED_MOTION ? 0 : Math.sin(c.phase * 1.2 - 0.9);
+  const BEND = 75;
+  const BEND_FROM = 560;
+  const BEND_SPAN = 450;
+  let warping = true;
+  const reach = (x: number) => Math.min(1, Math.max(0, (BEND_FROM - x) / BEND_SPAN));
+  const slopeAt = (x: number, sw: number) => (x > BEND_FROM || x < BEND_FROM - BEND_SPAN ? 0 : (-sw * BEND * 2 * reach(x)) / BEND_SPAN);
+  const bent = (x: number, y: number): [number, number] => (warping ? [x, y + swing * BEND * reach(x) ** 2] : [x, y]);
+  // every path point of the rear half is bent, so the whole back end swims, not only the fins
+  const ctx = new Proxy(rawCtx, {
+    get(t, key) {
+      const raw = t as any;
+      switch (key) {
+        case 'moveTo':
+        case 'lineTo':
+          return (x: number, y: number) => raw[key](...bent(x, y));
+        case 'quadraticCurveTo':
+          return (a: number, b: number, x: number, y: number) => raw.quadraticCurveTo(...bent(a, b), ...bent(x, y));
+        case 'bezierCurveTo':
+          return (a: number, b: number, d: number, e: number, x: number, y: number) => raw.bezierCurveTo(...bent(a, b), ...bent(d, e), ...bent(x, y));
+        case 'ellipse':
+        case 'arc':
+          return (x: number, y: number, ...rest: number[]) => raw[key](...bent(x, y), ...rest);
+      }
+      const v = raw[key];
+      return typeof v === 'function' ? v.bind(t) : v;
+    },
+    set(t, key, value) {
+      (t as any)[key] = value;
+      return true;
+    },
+  });
   ctx.scale(NARWHAL_SCALE, NARWHAL_SCALE);
   ctx.translate(-496, -500);
-  const beat = REDUCED_MOTION ? 0 : Math.sin(c.phase * 1.5);
-  /** Draws a part turned by `angle` about a hinge. */
-  const hinged = (x: number, y: number, angle: number, draw: () => void) => {
+  const inked = () => {
+    ctx.strokeStyle = NARWHAL_LINE;
+    ctx.lineWidth = 3.6;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  };
+  /** Draws a part turned by `angle` about a hinge, carried by the bend of the body there. */
+  const hinged = (x: number, y: number, angle: number, draw: () => void, lagged = false) => {
     ctx.save();
+    ctx.translate(0, swing * BEND * reach(x) ** 2);
     ctx.translate(x, y);
-    ctx.rotate(angle);
+    ctx.rotate(angle + (lagged ? Math.atan(slopeAt(x, flap)) * 1.5 : Math.atan(slopeAt(x, swing))));
     ctx.translate(-x, -y);
+    warping = false;
     draw();
+    warping = true;
     ctx.restore();
   };
-  const body = () => {
+  const body = (close = true) => {
     ctx.beginPath();
     ctx.moveTo(112, 534);
     ctx.bezierCurveTo(170, 497, 230, 468, 290, 444);
@@ -1863,7 +2260,7 @@ function narwhal(ctx: CanvasRenderingContext2D, c: Creature) {
     ctx.bezierCurveTo(400, 574, 330, 551, 240, 551);
     ctx.bezierCurveTo(190, 552, 165, 561, 128, 561);
     ctx.lineTo(112, 552);
-    ctx.closePath();
+    if (close) ctx.closePath();
   };
 
   // tusk
@@ -1875,6 +2272,10 @@ function narwhal(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.lineTo(712, 463);
   ctx.closePath();
   ctx.fill();
+  ctx.strokeStyle = '#6E7777';
+  ctx.lineWidth = 2.4;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
   ctx.strokeStyle = '#9CA3A3';
   ctx.lineWidth = 3.8;
   ctx.lineCap = 'butt';
@@ -1896,10 +2297,11 @@ function narwhal(ctx: CanvasRenderingContext2D, c: Creature) {
     ctx.lineTo(560, 555);
     ctx.closePath();
     ctx.fill();
+    inked();
   });
 
   // far fluke, behind the tail stock
-  hinged(130, 546, beat * 0.17, () => {
+  hinged(130, 546, 0, () => {
     ctx.fillStyle = NARWHAL_FIN;
     ctx.beginPath();
     ctx.moveTo(38, 514);
@@ -1912,7 +2314,54 @@ function narwhal(ctx: CanvasRenderingContext2D, c: Creature) {
     ctx.bezierCurveTo(56, 526, 50, 521, 43, 519);
     ctx.quadraticCurveTo(37, 516, 38, 514);
     ctx.fill();
-  });
+    inked();
+  }, true);
+
+  /** The near fluke and flipper: the first pass draws only their outlines, under the body, so no line cuts into it. */
+  const nearParts = (under: boolean) => {
+    hinged(130, 546, 0, () => {
+      ctx.beginPath();
+    ctx.moveTo(142, 541);
+    ctx.bezierCurveTo(140, 537, 133, 537.5, 126, 538.5);
+    ctx.bezierCurveTo(112, 541, 102, 543, 96, 546);
+    ctx.bezierCurveTo(85, 551, 76, 555, 71, 563);
+    ctx.bezierCurveTo(65, 572, 63, 581, 62, 590);
+    ctx.bezierCurveTo(60, 602, 52, 612, 40, 621);
+    ctx.bezierCurveTo(34, 627, 40, 629, 49, 628);
+    ctx.bezierCurveTo(67, 626, 88, 614, 103, 601);
+    ctx.bezierCurveTo(116, 589, 123, 573, 130, 560);
+    ctx.bezierCurveTo(136, 551, 143, 546, 142, 541);
+    }, true);
+    if (under) {
+      ctx.strokeStyle = NARWHAL_LINE;
+      ctx.lineWidth = 7.2;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#5B6977';
+      ctx.fill();
+    }
+    hinged(562, 535, beat * 0.07, () => {
+      ctx.beginPath();
+    ctx.moveTo(492, 607);
+    ctx.bezierCurveTo(494, 614, 506, 613, 521, 609);
+    ctx.bezierCurveTo(548, 600, 572, 579, 580, 560);
+    ctx.bezierCurveTo(586, 546, 589, 532, 583, 526);
+    ctx.bezierCurveTo(578, 520, 566, 520, 558, 521);
+    ctx.bezierCurveTo(546, 524, 540, 531, 534, 540);
+    ctx.bezierCurveTo(526, 548, 521, 553, 517, 562);
+    ctx.bezierCurveTo(511, 577, 507, 587, 500, 594);
+    ctx.bezierCurveTo(494, 600, 490, 603, 492, 607);
+    });
+    if (under) {
+      ctx.strokeStyle = NARWHAL_LINE;
+      ctx.lineWidth = 7.2;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = NARWHAL_FIN;
+      ctx.fill();
+    }
+  };
+  nearParts(true);
 
   ctx.fillStyle = '#E2EBEE';
   body();
@@ -1938,8 +2387,8 @@ function narwhal(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.bezierCurveTo(611, 533, 630, 524, 646, 512);
   ctx.bezierCurveTo(655, 501, 660, 489, 670, 487);
   ctx.bezierCurveTo(692, 486, 712, 481, 732, 469);
-  ctx.lineTo(740, 390);
-  ctx.lineTo(100, 390);
+  ctx.lineTo(740, 250);
+  ctx.lineTo(100, 250);
   ctx.closePath();
   ctx.fillStyle = NARWHAL_SKIN;
   ctx.fill();
@@ -1954,8 +2403,8 @@ function narwhal(ctx: CanvasRenderingContext2D, c: Creature) {
     ctx.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2);
   }
   ctx.lineTo(...NARWHAL_MOTTLE[NARWHAL_MOTTLE.length - 1]);
-  ctx.lineTo(626, 390);
-  ctx.lineTo(100, 390);
+  ctx.lineTo(626, 250);
+  ctx.lineTo(100, 250);
   ctx.closePath();
   ctx.fill();
   ctx.beginPath();
@@ -1968,38 +2417,10 @@ function narwhal(ctx: CanvasRenderingContext2D, c: Creature) {
     ctx.fill();
   }
   ctx.restore();
+  body(false);
+  inked();
 
-  // near fluke
-  hinged(130, 546, beat * 0.17, () => {
-    ctx.fillStyle = '#5B6977';
-    ctx.beginPath();
-    ctx.moveTo(142, 541);
-    ctx.bezierCurveTo(140, 537, 133, 537.5, 126, 538.5);
-    ctx.bezierCurveTo(112, 541, 102, 543, 96, 546);
-    ctx.bezierCurveTo(85, 551, 76, 555, 71, 563);
-    ctx.bezierCurveTo(65, 572, 63, 581, 62, 590);
-    ctx.bezierCurveTo(60, 602, 52, 612, 40, 621);
-    ctx.bezierCurveTo(34, 627, 40, 629, 49, 628);
-    ctx.bezierCurveTo(67, 626, 88, 614, 103, 601);
-    ctx.bezierCurveTo(116, 589, 123, 573, 130, 560);
-    ctx.bezierCurveTo(136, 551, 143, 546, 142, 541);
-    ctx.fill();
-  });
-
-  hinged(562, 535, beat * 0.07, () => {
-    ctx.fillStyle = NARWHAL_FIN;
-    ctx.beginPath();
-    ctx.moveTo(492, 607);
-    ctx.bezierCurveTo(494, 614, 506, 613, 521, 609);
-    ctx.bezierCurveTo(548, 600, 572, 579, 580, 560);
-    ctx.bezierCurveTo(586, 546, 589, 532, 583, 526);
-    ctx.bezierCurveTo(578, 520, 566, 520, 558, 521);
-    ctx.bezierCurveTo(546, 524, 540, 531, 534, 540);
-    ctx.bezierCurveTo(526, 548, 521, 553, 517, 562);
-    ctx.bezierCurveTo(511, 577, 507, 587, 500, 594);
-    ctx.bezierCurveTo(494, 600, 490, 603, 492, 607);
-    ctx.fill();
-  });
+  nearParts(false);
 
   ctx.strokeStyle = '#0E1115';
   ctx.lineWidth = 3.4;
@@ -2290,6 +2711,9 @@ function whaleShark(ctx: CanvasRenderingContext2D, c: Creature) {
   shade.addColorStop(0.5, '#6A6663');
   shade.addColorStop(0.78, '#B7B5B2');
   shade.addColorStop(1, '#D8D7D4');
+  const fin = WHALE_SHARK_PECTORAL.map(([x, y]) => P(x, y));
+  smoothClosed(fin);
+  ctx.stroke();
   smoothClosed(ring);
   ctx.fillStyle = shade;
   ctx.fill();
@@ -2345,7 +2769,6 @@ function whaleShark(ctx: CanvasRenderingContext2D, c: Creature) {
   smoothOpen(ring);
   ctx.stroke();
 
-  const fin = WHALE_SHARK_PECTORAL.map(([x, y]) => P(x, y));
   smoothClosed(fin);
   ctx.fillStyle = '#64564E';
   ctx.fill();
@@ -2353,8 +2776,6 @@ function whaleShark(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.clip();
   dots(WHALE_SHARK_FIN_SPOTS);
   ctx.restore();
-  smoothClosed(fin);
-  ctx.stroke();
 
   ctx.fillStyle = '#0C0A08';
   ctx.beginPath();
@@ -2364,12 +2785,24 @@ function whaleShark(ctx: CanvasRenderingContext2D, c: Creature) {
 
 /** An orca about 330 px long, facing right, its body arched down toward a thick tail stock and broad flukes that swing up and down like the other whales'. Black with a white chin, eye patch, belly patch and a pale saddle behind the tall dorsal fin. */
 function orca(ctx: CanvasRenderingContext2D, c: Creature) {
-  const swing = Math.sin(c.phase * 1.7 + c.tint * 4);
-  const bend = (x: number) => swing * 16 * Math.pow(Math.max(0, (-40 - x) / 110), 2);
+  const swing = Math.sin(c.phase * 1.7 * (c.kind === 'orcacalf' ? 1.5 : 1) + c.tint * 4);
+  const bend = (x: number) => swing * 9 * Math.pow(Math.max(0, (-40 - x) / 110), 2);
   const white = '#F4F7FA';
-  const spine: [number, number, number, number][] = [
-    [176, -4, 13, 21], [148, -8, 27, 34], [108, -10, 35, 45], [52, -6, 38, 51], [-10, 6, 37, 48], [-70, 26, 29, 33], [-118, 47, 22, 22], [-150, 64, 17, 15],
+  const base: [number, number, number, number][] = [
+    [176, -4, 13, 21], [148, -8, 27, 34], [108, -10, 35, 45], [52, -6, 38, 51], [-10, 6, 37, 48], [-70, 26, 29, 33],
   ];
+  const spine: [number, number, number, number][] = [];
+  for (let i = 0; i < base.length - 1; i++) {
+    const p0 = base[Math.max(0, i - 1)];
+    const p1 = base[i];
+    const p2 = base[i + 1];
+    const p3 = base[Math.min(base.length - 1, i + 2)];
+    for (let j = 0; j < 6; j++) {
+      const t = j / 6;
+      spine.push(p1.map((v, k) => 0.5 * (2 * v + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * v + 4 * p2[k] - p3[k]) * t * t + (-p0[k] + 3 * v - 3 * p2[k] + p3[k]) * t * t * t)) as [number, number, number, number]);
+    }
+  }
+  spine.push(base[base.length - 1]);
   const top: [number, number][] = [];
   const bottom: [number, number][] = [];
   spine.forEach(([x, y, wt, wb], i) => {
@@ -2383,7 +2816,24 @@ function orca(ctx: CanvasRenderingContext2D, c: Creature) {
     top.push([x + nx * wt, y + ny * wt + bend(x)]);
     bottom.push([x - nx * wb, y - ny * wb + bend(x)]);
   });
-  const outline: [number, number][] = [...top, ...[...bottom].reverse(), [191, 10], [198, 1], [195, -8], [184, -15]];
+  /** The humpback's tail, mirrored and fitted onto the cut at the end of the orca's body. */
+  const [otx, oty] = [top[top.length - 1][0], top[top.length - 1][1] - bend(top[top.length - 1][0])];
+  const [obx, oby] = [bottom[bottom.length - 1][0], bottom[bottom.length - 1][1] - bend(bottom[bottom.length - 1][0])];
+  const ht = HUMPBACK_TAIL[0];
+  const hb = HUMPBACK_TAIL[HUMPBACK_TAIL.length - 1];
+  const cutX = ht[0] - hb[0];
+  const cutY = hb[1] - ht[1];
+  const fit = Math.hypot(obx - otx, oby - oty) / Math.hypot(cutX, cutY);
+  const turn = Math.atan2(oby - oty, obx - otx) - Math.atan2(cutY, cutX);
+  const cs = Math.cos(turn) * fit;
+  const sn = Math.sin(turn) * fit;
+  const tail: [number, number][] = HUMPBACK_TAIL.slice(1, -1).map(([x, y]) => {
+    const mx = ht[0] - x;
+    const my = y - ht[1];
+    const qx = otx + cs * mx - sn * my;
+    return [qx, oty + sn * mx + cs * my + bend(qx)];
+  });
+  const outline: [number, number][] = [...top, ...tail, ...[...bottom].reverse(), [191, 10], [198, 1], [195, -8], [184, -15]];
   const lineAt = (pts: [number, number][], x: number) => {
     for (let i = 1; i < pts.length; i++) {
       if (x >= pts[i][0]) return pts[i - 1][1] + ((pts[i][1] - pts[i - 1][1]) * (x - pts[i - 1][0])) / (pts[i][0] - pts[i - 1][0]);
@@ -2422,59 +2872,25 @@ function orca(ctx: CanvasRenderingContext2D, c: Creature) {
     ctx.stroke();
   };
 
-  const [tx0, ty0] = bottom[bottom.length - 1];
-  const [tx1, ty1] = top[top.length - 1];
-  const tailX = (tx0 + tx1) / 2;
-  const tailY = (ty0 + ty1) / 2;
-  const prev = spine[spine.length - 2];
-  const heading = Math.atan2(spine[spine.length - 1][1] - prev[1], spine[spine.length - 1][0] - prev[0]);
-  const flat = heading + (Math.PI - heading) * 0.55 - swing * 0.3;
-  const half = Math.hypot(tx1 - tx0, ty1 - ty0) / 2;
-  const k = half / 13;
-  const flukePath = () => {
-    ctx.beginPath();
-    ctx.moveTo(-24, -9 * k);
-    ctx.bezierCurveTo(8, -11 * k, 20, -23, 30, -33);
-    ctx.bezierCurveTo(36, -39, 46, -42, 53, -40);
-    ctx.quadraticCurveTo(51, -32, 43, -22);
-    ctx.quadraticCurveTo(37, -12, 36, -2);
-    ctx.quadraticCurveTo(34, 0, 36, 2);
-    ctx.quadraticCurveTo(37, 12, 43, 22);
-    ctx.quadraticCurveTo(51, 32, 53, 40);
-    ctx.bezierCurveTo(46, 42, 36, 39, 30, 33);
-    ctx.bezierCurveTo(20, 23, 8, 11 * k, -24, 9 * k);
-    ctx.closePath();
-  };
-  const atTail = (draw: () => void) => {
-    ctx.save();
-    ctx.translate(tailX, tailY);
-    ctx.rotate(flat);
-    draw();
-    ctx.restore();
-  };
   smooth(outline);
   ctx.stroke();
-  atTail(() => {
-    flukePath();
-    ctx.stroke();
-  });
 
+  /** The fin's outer edge traced from a flat-art picture, as [x, y] in its pixels: up the back, round the tip and down the front to the body. */
+  const FIN: [number, number][] = [[484, 500], [496, 478], [505, 455], [510, 420], [511, 380], [509, 340], [502, 300], [487, 256], [468, 212], [454, 182], [451, 165], [458, 152], [472, 147], [492, 149], [520, 158], [560, 175], [600, 199], [650, 239], [700, 293], [750, 359], [790, 412], [820, 442], [850, 461], [890, 474], [900, 480]];
   const fin = () => {
-    const f = topAt(54) + 10;
-    const r = topAt(-14) + 10;
-    const tip = topAt(8) - 66;
-    smooth([[56, f], [40, f - 32], [22, tip + 18], [6, tip], [3, tip + 30], [-4, r - 22], [-14, r]]);
+    const k = 0.175;
+    const pts = FIN.map(([px, py]): [number, number] => {
+      const x = -4 + (px - 486) * k;
+      return [x, topAt(x) + (py - (497 - (px - 486) * 0.053)) * k + 4];
+    });
+    pts.push([pts[pts.length - 1][0], pts[pts.length - 1][1] + 14], [pts[0][0], pts[0][1] + 14]);
+    smooth(pts);
   };
   solid(fin, '#2C2E33');
-  const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const mix = (a: string, b: string, t: number) => `rgb(${hex(a).map((v, i) => Math.round(v + (hex(b)[i] - v) * t)).join(',')})`;
-  const tt = Math.min(1, Math.max(0, (tailY + 60) / 140));
-  const tailColor = tt < 0.5 ? mix('#303237', '#232529', tt * 2) : mix('#232529', '#1A1B1F', (tt - 0.5) * 2);
-  atTail(() => {
-    flukePath();
-    ctx.fillStyle = tailColor;
-    ctx.fill();
-  });
+  const fb = botAt(70);
+  const pectoral = () => smooth([[88, fb - 46], [90, fb - 8], [78, fb + 20], [60, fb + 40], [48, fb + 36], [52, fb + 6], [52, fb - 36]]);
+  pectoral();
+  ctx.stroke();
   smooth(outline);
   ctx.fillStyle = shade;
   ctx.fill();
@@ -2485,7 +2901,7 @@ function orca(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.fillStyle = whiteShade;
   smooth([[204, 2], [178, 3], [160, 6], [150, 11], [126, 12], [100, 15], [90, 26], [86, 60], [84, 100], [204, 100]]);
   ctx.fill();
-  smooth([[-110, botAt(-110) + 6], [-96, botAt(-96) - 2], [-70, botAt(-70) - 7], [-30, botAt(-30) - 9], [10, botAt(10) - 10], [44, botAt(44) - 8], [60, botAt(60)], [60, 200], [-110, 200]]);
+  smooth([[-70, botAt(-70) - 2], [-30, botAt(-30) - 9], [10, botAt(10) - 10], [44, botAt(44) - 8], [60, botAt(60)], [60, 200], [-70, 200]]);
   ctx.fill();
   ctx.fillStyle = white;
   ctx.beginPath();
@@ -2496,8 +2912,9 @@ function orca(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.fill();
   ctx.restore();
 
-  const fb = botAt(70);
-  solid(() => smooth([[88, fb - 46], [90, fb - 8], [78, fb + 20], [60, fb + 40], [48, fb + 36], [52, fb + 6], [52, fb - 36]]), '#26282C');
+  pectoral();
+  ctx.fillStyle = '#26282C';
+  ctx.fill();
 
   ctx.fillStyle = white;
   ctx.beginPath();
@@ -2505,7 +2922,7 @@ function orca(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.fill();
   ctx.fillStyle = '#0A0D14';
   ctx.beginPath();
-  ctx.arc(161.3, -3, 1.4, 0, Math.PI * 2);
+  ctx.arc(161.3, -2.3, 2.2, 0, Math.PI * 2);
   ctx.fill();
 }
 

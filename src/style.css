@@ -2788,6 +2788,7 @@ textarea:focus {
   transition: opacity 0.4s ease 0.1s, transform 0.4s ease 0.1s;
 }
 
+.dm-foot.open .dm-prev-clip .dm-tag,
 .dm-prev-wrap.open .dm-prev-clip .dm-tag {
   opacity: 1;
   transform: none;
@@ -3140,10 +3141,15 @@ body:not(.is-touch) #ui .depth-meter {
 /* Depth readout beside the pointer, and the plating limit under the gauge. */
 
 .dm-foot {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: -8px;
+  transition: grid-template-rows 0.5s ease, margin-top 0.5s ease;
+}
+
+.dm-foot.open {
+  grid-template-rows: 1fr;
+  margin-top: 0;
 }
 
 .dm-depth {

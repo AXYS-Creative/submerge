@@ -1542,158 +1542,151 @@ function drawShard(ctx: CanvasRenderingContext2D, sh: GlassShard) {
   ctx.stroke();
 }
 
-/** The liner broken in two on the sea floor: the upright bow on the right, the tilted stern on the left, about 2,800 px across. */
+/** The liner's bow alone, sunk into the sea floor, grey with silt: a tall broken back on the left, then a crack where the lower foredeck tips down to a flat tip on the right, about 1,900 px across. */
 function drawTitanic(ctx: CanvasRenderingContext2D) {
   const rnd = mulberry32(1912);
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  ctx.scale(2, 2);
+  ctx.scale(2.6, 2.6);
+  ctx.rotate(0.03);
 
-  const jag = (x: number, y0: number, y1: number, dir: number) => {
-    for (let y = y0, k = 0; k < 9; k++) {
-      y = y0 + ((y1 - y0) * (k + 1)) / 9;
-      ctx.lineTo(x + dir * (k % 2 ? 4 + rnd() * 10 : 14 + rnd() * 26), y);
+  const FRONT = 360;
+  const CRACK = 60;
+  const TOP = -152;
+  const DECK: [number, number][] = [[-280, TOP], [CRACK - 4, TOP], [CRACK + 6, -126], [FRONT, -96]];
+  const deckY = (x: number) => {
+    for (let i = 1; i < DECK.length; i++) {
+      if (x <= DECK[i][0]) {
+        const [x0, y0] = DECK[i - 1];
+        const [x1, y1] = DECK[i];
+        return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+      }
     }
-  };
-  const rust = (x0: number, x1: number, y0: number, y1: number, n: number) => {
-    ctx.fillStyle = 'rgba(150,72,34,0.4)';
-    for (let i = 0; i < n; i++) {
-      ctx.beginPath();
-      ctx.ellipse(x0 + rnd() * (x1 - x0), y0 + rnd() * (y1 - y0), 6 + rnd() * 20, 2 + rnd() * 7, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  };
-  const portholes = (x0: number, x1: number, y: number, step: number) => {
-    for (let x = x0; x < x1; x += step) {
-      ctx.fillStyle = '#0B1016';
-      ctx.beginPath();
-      ctx.arc(x, y, 2.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#8A6A3C';
-      ctx.lineWidth = 0.9;
-      ctx.stroke();
-    }
-  };
-  const decks = (x0: number, x1: number, top: number) => {
-    ctx.fillStyle = '#A7A294';
-    ctx.fillRect(x0, top, x1 - x0, 22);
-    ctx.fillStyle = '#6F6C63';
-    ctx.fillRect(x0, top + 22, x1 - x0, 4);
-    for (let row = 0; row < 2; row++) portholes(x0 + 8, x1 - 4, top + 6 + row * 11, 12);
+    return DECK[DECK.length - 1][1];
   };
 
-  // Bow
-  ctx.save();
-  ctx.rotate(-0.05);
-  ctx.beginPath();
-  ctx.moveTo(110, -62);
-  ctx.lineTo(610, -62);
-  ctx.quadraticCurveTo(672, -64, 706, -98);
-  ctx.quadraticCurveTo(692, -30, 650, 4);
-  ctx.quadraticCurveTo(630, 16, 600, 16);
-  ctx.lineTo(110, 16);
-  jag(110, 16, -62, -1);
-  ctx.closePath();
-  ctx.fillStyle = '#1E2229';
-  ctx.fill();
-  ctx.save();
-  ctx.clip();
-  ctx.fillStyle = '#6E2A22';
-  ctx.fillRect(90, -2, 640, 30);
-  ctx.fillStyle = '#B9B3A4';
-  ctx.fillRect(90, -62, 640, 5);
-  rust(100, 700, -60, 12, 26);
-  ctx.restore();
-  portholes(160, 600, -42, 14);
-  portholes(160, 600, -30, 14);
-  decks(150, 420, -86);
-  decks(190, 380, -108);
-  ctx.fillStyle = '#4A4136';
-  ctx.fillRect(238, -128, 36, 20);
-  ctx.strokeStyle = '#2B2A2A';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(560, -62);
-  ctx.lineTo(548, -168);
-  ctx.moveTo(536, -168);
-  ctx.lineTo(560, -168);
-  ctx.moveTo(470, -62);
-  ctx.lineTo(500, -100);
-  ctx.lineTo(540, -100);
-  ctx.stroke();
-  ctx.fillStyle = '#3B3B3C';
-  ctx.beginPath();
-  ctx.roundRect(610, -75, 18, 8, 2);
-  ctx.fill();
-  rust(150, 420, -108, -86, 8);
-  ctx.restore();
-
-  // Stern
-  ctx.save();
-  ctx.translate(-190, 16);
-  ctx.rotate(0.2);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(0, -4);
-  jag(0, -4, -86, 1);
-  ctx.lineTo(-90, -86);
-  ctx.quadraticCurveTo(-330, -86, -420, -118);
-  ctx.quadraticCurveTo(-514, -78, -500, -30);
-  ctx.lineTo(-486, 4);
-  ctx.closePath();
-  ctx.fillStyle = '#1E2229';
-  ctx.fill();
-  ctx.save();
-  ctx.clip();
-  ctx.fillStyle = '#6E2A22';
-  ctx.fillRect(-520, -14, 540, 40);
-  ctx.fillStyle = '#B9B3A4';
-  ctx.fillRect(-520, -84, 540, 5);
-  rust(-500, 0, -84, 6, 24);
-  ctx.restore();
-  portholes(-430, -20, -60, 14);
-  portholes(-430, -20, -48, 14);
-  decks(-300, -90, -108);
-  ctx.fillStyle = '#3B3B3C';
-  ctx.fillRect(-474, 4, 20, 22);
-  ctx.strokeStyle = '#3B3B3C';
-  ctx.lineWidth = 3;
-  for (const px of [-500, -484]) {
+  const hull = () => {
     ctx.beginPath();
-    ctx.ellipse(px, 22, 5, 17, 0.4, 0, Math.PI * 2);
+    ctx.moveTo(-390, 70);
+    ctx.lineTo(-380, 24);
+    ctx.lineTo(-396, -8);
+    ctx.lineTo(-376, -38);
+    ctx.lineTo(-386, -70);
+    ctx.quadraticCurveTo(-350, -120, -280, TOP);
+    for (const [x, y] of DECK.slice(1)) ctx.lineTo(x, y);
+    ctx.lineTo(FRONT, 70);
+    ctx.closePath();
+  };
+  hull();
+  ctx.fillStyle = '#3B4A4E';
+  ctx.fill();
+  ctx.save();
+  hull();
+  ctx.clip();
+  ctx.fillStyle = '#4A5A5C';
+  ctx.fillRect(-400, TOP - 4, 780, 26);
+  ctx.fillStyle = '#2E3A3E';
+  ctx.fillRect(-400, -40, 780, 120);
+  ctx.fillStyle = 'rgba(160,185,185,0.18)';
+  ctx.fillRect(-400, TOP + 26, 780, 4);
+  ctx.fillStyle = 'rgba(120,100,80,0.25)';
+  for (let i = 0; i < 40; i++) {
+    ctx.beginPath();
+    ctx.ellipse(-390 + rnd() * 770, -150 + rnd() * 210, 8 + rnd() * 26, 3 + rnd() * 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+  ctx.lineWidth = 1.2;
+  for (let x = -350; x < FRONT; x += 46) {
+    ctx.beginPath();
+    ctx.moveTo(x, -156);
+    ctx.lineTo(x + rnd() * 6, -40);
     ctx.stroke();
   }
-  ctx.strokeStyle = '#2B2A2A';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(-380, -110);
-  ctx.lineTo(-388, -170);
-  ctx.moveTo(-200, -86);
-  ctx.lineTo(-190, -138);
-  ctx.stroke();
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.fillRect(CRACK + 6, -130, FRONT, 4);
   ctx.restore();
 
-  // Debris between the halves
-  for (let i = 0; i < 16; i++) {
-    const x = -170 + rnd() * 280;
-    const w = 8 + rnd() * 26;
-    ctx.save();
-    ctx.translate(x, 16 - rnd() * 4);
-    ctx.rotate((rnd() - 0.5) * 0.9);
-    ctx.fillStyle = rnd() < 0.5 ? '#2A2E36' : '#6B3A24';
-    ctx.beginPath();
-    ctx.roundRect(-w / 2, -(3 + rnd() * 8), w, 3 + rnd() * 8, 2);
-    ctx.fill();
-    ctx.restore();
+  ctx.fillStyle = '#16222A';
+  for (let row = 0; row < 3; row++) {
+    for (let x = -340; x < CRACK - 10; x += 14) {
+      ctx.beginPath();
+      ctx.arc(x, -104 + row * 12, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
-  ctx.fillStyle = '#5A3524';
+  for (let row = 0; row < 2; row++) {
+    for (let x = CRACK + 14; x < FRONT - 14; x += 14) {
+      ctx.beginPath();
+      ctx.arc(x, deckY(x) + 22 + row * 12, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const block = (x0: number, x1: number, top: number, bottom: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x0, top, x1 - x0, bottom - top);
+    ctx.fillStyle = '#16222A';
+    for (let x = x0 + 6; x < x1 - 8; x += 12) ctx.fillRect(x, top + 5, 6, 8);
+  };
+  block(-270, 44, TOP - 26, TOP + 6, '#56686A');
+  block(-220, -60, TOP - 46, TOP - 22, '#4A5A5C');
+
+  ctx.strokeStyle = 'rgba(8,14,18,0.85)';
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.ellipse(-30, 6, 26, 14, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#2B1C14';
-  ctx.lineWidth = 2;
+  ctx.moveTo(CRACK - 4, TOP);
+  ctx.lineTo(CRACK + 6, -126);
+  ctx.lineTo(CRACK - 2, -100);
+  ctx.lineTo(CRACK + 8, -74);
+  ctx.lineTo(CRACK, -48);
+  ctx.lineTo(CRACK + 6, -20);
   ctx.stroke();
+
+  const RAIL = CRACK + 14;
+  ctx.strokeStyle = '#7A8A8A';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = RAIL; x <= FRONT - 4; x += 7) {
+    const y = deckY(x);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y - 8);
+  }
+  ctx.stroke();
+  ctx.lineWidth = 1.3;
+  for (const h of [8, 4]) {
+    ctx.beginPath();
+    for (let x = RAIL; x <= FRONT - 4; x += 6) ctx.lineTo(x, deckY(x) - h);
+    ctx.stroke();
+  }
+
+  const ax = FRONT - 36;
+  const ay = deckY(ax);
+  ctx.strokeStyle = '#2E393C';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(ax, ay);
+  ctx.lineTo(ax, ay - 22);
+  ctx.lineTo(ax + 22, ay - 24);
+  ctx.moveTo(ax, ay - 4);
+  ctx.lineTo(ax + 12, ay - 18);
+  ctx.stroke();
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(ax + 22, ay - 24);
+  ctx.lineTo(ax + 22, ay - 14);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(70,64,52,0.55)';
+  ctx.beginPath();
+  ctx.moveTo(-400, 80);
+  ctx.lineTo(-390, 4);
+  ctx.quadraticCurveTo(-120, 16, 60, 4);
+  ctx.quadraticCurveTo(220, 12, FRONT + 6, 0);
+  ctx.lineTo(FRONT + 6, 80);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 }
 
@@ -2213,7 +2206,7 @@ function drawStarfish(ctx: CanvasRenderingContext2D, size: number, tint: number)
   const spin = frac(tint * 113.7) * Math.PI * 2;
   const R = 18 * size;
   ctx.save();
-  ctx.translate(0, -3 * size);
+  ctx.translate(0, 3 * size);
   ctx.scale(1, 0.55);
   const star = () => {
     ctx.beginPath();
@@ -2249,6 +2242,40 @@ function drawStarfish(ctx: CanvasRenderingContext2D, size: number, tint: number)
   ctx.arc(0, 0, R * 0.14, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+}
+
+/** A cave stalactite or stalagmite (`up`) from its base at (x, y): lumpy, flared at the root and blunt at the rounded tip, in the style of the vent spires. */
+export function drawFormation(ctx: CanvasRenderingContext2D, f: { x: number; y: number; len: number; w: number; lean: number; up: boolean }, fill: string, edge: string) {
+  const r = mulberry32(Math.floor(Math.abs(f.x) * 13 + f.len * 7));
+  const s = f.up ? -1 : 1;
+  const N = 8;
+  const wb = f.w / 2;
+  const wt = wb * 0.32;
+  const phase = r() * 6;
+  const left: [number, number][] = [];
+  const right: [number, number][] = [];
+  for (let k = 0; k <= N; k++) {
+    const u = k / N;
+    const half = wt + (wb - wt) * Math.pow(1 - u, 1.8) + (u < 0.2 ? wb * 0.5 * (1 - u / 0.2) : 0);
+    const cx = f.x + f.lean * Math.pow(u, 1.3) + Math.sin(u * 7 + phase) * wb * 0.18;
+    const y = f.y + s * f.len * u;
+    left.push([cx - half - r() * wb * 0.2, y]);
+    right.push([cx + half + r() * wb * 0.2, y]);
+  }
+  const tip = left[N];
+  const tipR = right[N];
+  ctx.beginPath();
+  ctx.moveTo(left[0][0] - wb * 0.45, f.y - s * 16);
+  for (const [x, y] of left) ctx.lineTo(x, y);
+  ctx.quadraticCurveTo((tip[0] + tipR[0]) / 2, tip[1] + s * wt * 1.8, tipR[0], tipR[1]);
+  for (let k = N - 1; k >= 0; k--) ctx.lineTo(right[k][0], right[k][1]);
+  ctx.lineTo(right[0][0] + wb * 0.45, f.y - s * 16);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = edge;
+  ctx.lineJoin = 'round';
+  ctx.fill();
+  ctx.stroke();
 }
 
 function drawVent(ctx: CanvasRenderingContext2D, size: number, tint: number, t: number, rockColor: string, floor: (dx: number) => number) {

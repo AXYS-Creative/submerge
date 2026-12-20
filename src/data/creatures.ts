@@ -15,6 +15,9 @@ export type CreatureKind =
   | "orca"
   | "orcacalf"
   | "narwhal"
+  | "penguin"
+  | "leopardseal"
+  | "silverfish"
   | "crab"
   | "spidercrab"
   | "whitewhale"
@@ -24,6 +27,9 @@ export type CreatureKind =
   | "giant"
   | "turtle"
   | "bluewhale"
+  | "humpback"
+  | "bluecalf"
+  | "humpbackcalf"
   | "whaleshark"
   | "bigfin"
   | "leviathan";
@@ -106,6 +112,13 @@ export const WALKERS: Partial<Record<CreatureKind, Walker>> = {
 };
 /** Narwhal image pixels to world px: about 205 px of body and 275 with the tusk. */
 export const NARWHAL_SCALE = 0.3;
+/** The swimming penguin is drawn about 125 units long; its standing kin are drawn at `PENGUIN_STAND_SCALE`. */
+export const PENGUIN_SCALE = 0.4;
+export const PENGUIN_STAND_SCALE = 0.85;
+/** The leopard seal drawing is 1000 units nose to tail, so this makes it about 160 px, about the narwhal's body. */
+export const LEOPARD_SEAL_SCALE = 0.16;
+/** The silverfish drawing is about 1110 units long, so this makes it about 28 px, smaller than a penguin. */
+export const SILVERFISH_SCALE = 0.025;
 /** Viperfish drawing units to world px, in three sizes: the largest is about 90 px long. */
 const VIPERFISH_SCALES = [0.3, 0.35, 0.4];
 export const viperfishScale = (tint: number) => VIPERFISH_SCALES[Math.floor(tint * 3) % 3];
@@ -114,7 +127,7 @@ export const reefFishScale = (tint: number) => REEF_FISH_SCALES[Math.floor(tint 
 /** Kinds whose schools stay together. */
 export const isReefFish = (k: CreatureKind) => k === "bluetang" || k === "clownfish";
 /** Kinds that spawn and flee as schools. */
-export const isSchoolFish = (k: CreatureKind) => k === "fish" || isReefFish(k);
+export const isSchoolFish = (k: CreatureKind) => k === "fish" || k === "silverfish" || isReefFish(k);
 /** How much bigger the whale shark is drawn than its 460 px design. */
 export const WHALE_SHARK_SCALE = 1.25;
 /** Moon jellies come in three sizes, the smallest one and a half times as big as the jellyfish, picked by the same third of the tint. */
@@ -139,8 +152,14 @@ export const WHALE_SCALE = 1.5;
 /** The white whale is a sperm whale about 40% bigger again. */
 export const WHITE_WHALE_SCALE = WHALE_SCALE * 1.125 * 1.25;
 
-/** How much bigger the blue whale is drawn than its base 640 px design: about 45 m against a 6 m great white. */
-export const BLUE_WHALE_SCALE = 1.83;
+/** Blue whale image pixels to world px: about 1360 px of body, about 54 m against a 6 m great white. */
+export const BLUE_WHALE_SCALE = 0.636;
+/** Whale calves are the same drawings, smaller. */
+export const BLUE_CALF_SCALE = BLUE_WHALE_SCALE * 0.4;
+
+/** Humpback image pixels to world px: about 690 px of body. */
+export const HUMPBACK_SCALE = 0.4;
+export const HUMPBACK_CALF_SCALE = HUMPBACK_SCALE * 0.5;
 
 /** The speed in px/s at which a fish's tail beats hardest and fastest. */
 export const FISH_FULL_SPEED = 120;
@@ -165,7 +184,7 @@ export const ORCA_TILT = (10 * Math.PI) / 180;
 export const ORCA_CALF_SCALE = 0.38;
 
 /** Kinds drawn behind the sea floor and scenery, so the sub passes in front of them. */
-export const BACKGROUND_KINDS: CreatureKind[] = ["bluewhale"];
+export const BACKGROUND_KINDS: CreatureKind[] = ["bluewhale", "humpback", "bluecalf", "humpbackcalf"];
 
 export const CREATURES: Record<CreatureKind, CreatureDef> = {
   fish: { name: "Fish", radius: 10, harmful: false },
@@ -181,7 +200,10 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
   stingray: { name: "Stingray", radius: 26 * STINGRAY_SCALE, harmful: false },
   manta: { name: "Manta Ray", radius: 62 * 0.75, harmful: false },
   turtle: { name: "Sea Turtle", radius: 26 * TURTLE_MAX, harmful: false },
-  bluewhale: { name: "Blue Whale", radius: 110, harmful: false },
+  bluewhale: { name: "Blue Whale", radius: 132, harmful: false },
+  humpback: { name: "Humpback Whale", radius: 60, harmful: false },
+  bluecalf: { name: "Blue Whale Calf", radius: 132 * 0.4, harmful: false },
+  humpbackcalf: { name: "Humpback Calf", radius: 60 * 0.5, harmful: false },
   whaleshark: { name: "Whale Shark", radius: 70 * WHALE_SHARK_SCALE, harmful: false },
   bigfin: { name: "Bigfin Squid", radius: 26 * BIGFIN_SCALE, harmful: false },
   leviathan: { name: "Leviathan", radius: 95 * MONSTER_SCALE, harmful: true },
@@ -201,6 +223,9 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
     ).map(([dx, r]): [number, number] => [dx * ORCA_SCALE, r * ORCA_SCALE]),
   },
   narwhal: { name: "Narwhal", radius: 36, harmful: false },
+  penguin: { name: "Emperor Penguin", radius: 9, harmful: false },
+  leopardseal: { name: "Leopard Seal", radius: 22, harmful: false },
+  silverfish: { name: "Antarctic Silverfish", radius: 160 * SILVERFISH_SCALE, harmful: false },
   crab: { name: "Crab", radius: 12, harmful: false },
   spidercrab: { name: "Spider Crab", radius: 15, harmful: false },
   orcacalf: { name: "Orca Calf", radius: 44 * ORCA_CALF_SCALE, harmful: false },
@@ -247,6 +272,9 @@ export const CREATURE_EXTENT: Record<CreatureKind, number> = {
   orca: 215 * ORCA_SCALE,
   orcacalf: 215 * ORCA_CALF_SCALE,
   narwhal: 465 * NARWHAL_SCALE,
+  penguin: 120 * PENGUIN_SCALE,
+  leopardseal: 560 * LEOPARD_SEAL_SCALE,
+  silverfish: 580 * SILVERFISH_SCALE,
   crab: 22,
   spidercrab: 48,
   whale: 270 * WHALE_SCALE,
@@ -254,7 +282,10 @@ export const CREATURE_EXTENT: Record<CreatureKind, number> = {
   stingray: 130 * STINGRAY_SCALE,
   manta: 170 * 0.75,
   turtle: 70 * TURTLE_MAX,
-  bluewhale: 360 * BLUE_WHALE_SCALE,
+  bluewhale: 1100 * BLUE_WHALE_SCALE,
+  humpback: 880 * HUMPBACK_SCALE,
+  bluecalf: 1100 * BLUE_CALF_SCALE,
+  humpbackcalf: 880 * HUMPBACK_CALF_SCALE,
   whaleshark: 240 * WHALE_SHARK_SCALE,
   bigfin: 1000 * BIGFIN_SCALE,
   leviathan: 2700,
@@ -266,11 +297,11 @@ export const CREATURE_EXTENT: Record<CreatureKind, number> = {
 const WHALE_PITCH_MAX = 0.55;
 
 /** The tilt of a sperm whale from how it is moving; the drawing and the collision body both follow it. */
-export const whalePitch = (c: { vx: number; vy: number }) =>
-  Math.max(
-    -WHALE_PITCH_MAX,
-    Math.min(WHALE_PITCH_MAX, Math.atan2(c.vy, Math.max(Math.abs(c.vx), 30))),
-  );
+export const whalePitch = (c: { vx: number; vy: number; pitch?: number }) => pitchOf(c, WHALE_PITCH_MAX, 30);
+
+/** A swimmer's tilt from how it is moving, held to `limit` radians; one coming up to breathe may tilt much further. */
+export const pitchOf = (c: { vx: number; vy: number; pitch?: number }, limit: number, minSpeed: number) =>
+  c.pitch ?? Math.max(-limit, Math.min(limit, Math.atan2(c.vy, Math.max(Math.abs(c.vx), minSpeed))));
 
 /** A creature's own collision radius: turtles vary in size, every other kind has one radius. */
 export type SonarDot = "medium" | "large";
@@ -279,6 +310,7 @@ const SONAR_DOTS: Partial<Record<CreatureKind, SonarDot>> = {
   whale: "large",
   whitewhale: "large",
   bluewhale: "large",
+  humpback: "large",
   whaleshark: "large",
 };
 export const sonarDot = (kind: CreatureKind) => SONAR_DOTS[kind];

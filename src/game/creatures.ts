@@ -1,8 +1,9 @@
 import type { Creature, World } from './world';
-import { CREATURES, FISH_FULL_SPEED, creatureRadius, sharkPace, isSchoolFish, WALKERS, type Walker } from '../data/creatures';
+import { CREATURES, CREATURE_EXTENT, FISH_FULL_SPEED, creatureRadius, sharkPace, isSchoolFish, WALKERS, type Walker } from '../data/creatures';
 import { MONSTER_SPEED, MONSTER_SURGE, MONSTER_TRAIL, ORCA_CHASE_SPEED, ORCA_LOSE_RANGE, PX_PER_M } from '../config';
 import { clamp, damp } from '../util';
 import { crawlCrab } from './crawl';
+import { surfaceCourse } from './surfacing';
 
 export interface Target {
   x: number;
@@ -74,6 +75,11 @@ const TURN_COOLDOWN = 2;
 const VIPER_NIGHT = [200, 600];
 const VIPER_DAY = [500, 2500];
 const VIPER_DRIFT = 25;
+
+/** Depth bands in meters a sperm whale settles in, three times in four the midnight zone, and how fast its depth shifts (px/s). */
+const SPERM_MIDNIGHT = [1000, 1600];
+const SPERM_TWILIGHT = [500, 950];
+const SPERM_DRIFT = 25;
 
 export function updateCreature(c: Creature, dt: number, world: World, target: Target | null) {
   const facing = c.facing;
@@ -163,11 +169,14 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
     steer(c, c.heading * c.speed, rise ? -90 : clamp((depth - c.y) * 0.6, -60, 60) + Math.sin(c.phase * 1.3) * 14, 1.5, dt);
   };
 
-  switch (dead ? null : c.duo ? 'duo' : c.kind) {
+  const course = dead ? null : surfaceCourse(c, dt, world);
+  if (course) steer(c, course.vx, course.vy, course.k, dt);
+  else switch (dead ? null : c.duo ? 'duo' : c.kind) {
     case 'duo':
       swimTogether(c.duo!.lead);
       break;
     case 'fish':
+    case 'silverfish':
       if (d < 150) steer(c, (-dx / d) * 170, (-dy / d) * 120, 3, dt);
       else wander(c.speed, 1.5);
       break;
@@ -259,6 +268,11 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
         }
       }
       if (!c.plan) {
+        if (c.depthGoal === undefined && !world.def.catalog) {
+          const [lo, hi] = Math.random() < 0.75 ? SPERM_MIDNIGHT : SPERM_TWILIGHT;
+          c.depthGoal = (lo + Math.random() * (hi - lo)) * PX_PER_M;
+        }
+        if (c.depthGoal !== undefined) c.homeY += clamp(c.depthGoal - c.homeY, -SPERM_DRIFT * dt, SPERM_DRIFT * dt);
         cruise(42, 900, 30, 40, 0.1, 6, 0.12, 0.35);
         c.nextDive -= dt;
         if (c.nextDive <= 0) {
@@ -335,11 +349,20 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
         }
       }
       break;
+    case 'penguin':
+      cruise(170, 500, 8, 20, 0.2, 14, 0.5, 0.8);
+      break;
+    case 'leopardseal':
+      cruise(80, 600, 10, 24, 0.2, 14, 0.4, 0.7);
+      break;
     case 'narwhal':
       cruise(55, 700, 16, 30, 0.14, 12, 0.3, 0.5);
       break;
     case 'bluewhale':
       cruise(30, 900, 40, 50, 0.12, 8, 0.1, 0.35);
+      break;
+    case 'humpback':
+      cruise(38, 800, 30, 40, 0.14, 10, 0.12, 0.4);
       break;
     case 'orca':
       if (c.hunt && (!target || d > ORCA_LOSE_RANGE)) {
@@ -353,11 +376,15 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
         steer(c, (dx / d) * ORCA_CHASE_SPEED, (dy / d) * ORCA_CHASE_SPEED, 1.8, dt);
       }
       break;
-    case 'orcacalf': {
+    case 'orcacalf':
+    case 'bluecalf':
+    case 'humpbackcalf': {
+      const momKind = c.kind === 'orcacalf' ? 'orca' : c.kind === 'bluecalf' ? 'bluewhale' : 'humpback';
+      const big = c.kind !== 'orcacalf';
       let mom: Creature | null = null;
       let best = Infinity;
       for (const o of world.creatures) {
-        if (o.kind !== 'orca' || o.state === 'dead') continue;
+        if (o.kind !== momKind || o.state === 'dead') continue;
         const od = Math.hypot(o.x - c.x, o.y - c.y);
         if (od < best) {
           best = od;
@@ -365,12 +392,13 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
         }
       }
       if (mom) {
-        const gx = mom.x - mom.facing * 90 - c.x;
-        const gy = mom.y + 60 - c.y;
+        const gx = mom.x - mom.facing * (big ? CREATURE_EXTENT[mom.kind] * 0.5 : 90) - c.x;
+        const gy = mom.y + (big ? 40 : 60) - c.y;
         const gd = Math.hypot(gx, gy);
-        const follow = Math.min(130, 30 + gd * 0.6);
+        const follow = Math.min(big ? 90 : 130, 30 + gd * 0.6);
         steer(c, (gx / (gd || 1)) * follow, (gy / (gd || 1)) * follow, 1.4, dt);
-      } else cruise(60, 700, 14, 26, 0.12, 16, 0.2, 0.5);
+      } else if (big) cruise(c.kind === 'bluecalf' ? 30 : 38, 700, 30, 40, 0.14, 8, 0.12, 0.4);
+      else cruise(60, 700, 14, 26, 0.12, 16, 0.2, 0.5);
       break;
     }
     case 'turtle':
@@ -454,7 +482,15 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
     c.angle += (((goal - c.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * damp(4, dt);
     return;
   }
-  const nx = clamp(c.x + c.vx * dt, 60, world.width - 60);
+  const shy = world.def.shy;
+  const shyKind = !!shy?.kinds.includes(c.kind);
+  const west = shyKind ? shy!.from ?? 60 : 60;
+  const east = shyKind ? shy!.to ?? world.width - 60 : world.width - 60;
+  const nx = clamp(c.x + c.vx * dt, west, east);
+  if ((nx === west && c.vx < 0) || (nx === east && c.vx > 0)) {
+    c.heading = nx === west ? 1 : -1;
+    c.vx = 0;
+  }
   if (world.blocked(c.x, nx, c.y, r * 2, r + 12)) {
     // the heading turns too, or a cruiser keeps swimming back into the wall
     const away = nx > c.x ? -1 : 1;
@@ -473,7 +509,7 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
   const ny = c.y + c.vy * dt;
   if (world.iceHit(c.x, ny, r * 1.6, r + 20, r + 20)) c.vy = -c.vy * 0.5;
   else c.y = ny;
-  const top = isSchoolFish(c.kind) ? 30 : Math.max(40, c.minY * 0.5);
+  const top = c.surf ? -200 : isSchoolFish(c.kind) ? 30 : Math.max(40, c.minY * 0.5);
   const ahead = world.clearFloorAt(c.x + c.vx * 0.8, r * 2);
   const bottom = Math.min(Math.min(world.clearFloorAt(c.x, r * 2), ahead) - r - 12, c.maxY * 1.15);
   if (c.y < top) {

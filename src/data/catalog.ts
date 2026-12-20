@@ -46,12 +46,18 @@ const KIND_DEPTH: Record<CreatureKind, [number, number]> = {
   colossal: [1000, 1450],
   giant: [1000, 1450],
   bigfin: [1050, 1300],
-  whale: [400, 1100],
+  whale: [5, 1500],
   orca: [60, 450],
   orcacalf: [60, 450],
-  whitewhale: [400, 1100],
+  whitewhale: [5, 1500],
   bluewhale: [25, 300],
+  humpback: [25, 300],
+  bluecalf: [25, 300],
+  humpbackcalf: [25, 300],
   narwhal: [20, 200],
+  penguin: [5, 60],
+  leopardseal: [5, 60],
+  silverfish: [3, 40],
   viperfish: [200, 2600],
   crab: [5, 3999],
   spidercrab: [50, 600],
@@ -84,27 +90,30 @@ const KEEPERS: { id?: KeeperId; label: string }[] = [
   { id: 'blonde', label: 'Pearl (blonde)' },
   { id: 'mustache', label: 'Walt' },
 ];
+/** The giant kelp heights in meters; Kelp Canyons' forests grow these same three. */
+export const GIANT_KELP_SIZES = [24, 28, 32].map((m) => (m * 10 - 260) / 260);
+
 const KEEPER_START = 700;
 const KEEPER_GAP = 260;
 
-const BONES: BoneKind[] = ['skull', 'jaw', 'fish', 'ribs', 'spine', 'bone', 'skeleton'];
+const BONES: BoneKind[] = ['skull', 'fish', 'ribs', 'spine', 'bone', 'skeleton'];
 const WRECKS = [
   { kind: 'sloop', gap: 900 },
   { kind: 'galleon', gap: 1300 },
   { kind: 'containers', gap: 1000 },
   { kind: 'freighter', gap: 3200 },
-  { kind: 'titanic', gap: 3000 },
+  { kind: 'titanic', gap: 2300 },
 ] as const;
 /** One column per species group, left to right; the kinds in a column stack top to bottom. */
 const CREATURE_COLUMNS: CreatureKind[][] = [
   ['crab'], ['spidercrab'], ['fish'], ['bluetang'], ['clownfish'], ['jelly'], ['moonjelly'], ['turtle'], ['hammerhead'], ['shark'], ['angler'], ['viperfish'], ['stingray'], ['manta'],
   ['squid'], ['giant'], ['colossal'], ['bigfin'],
-  ['orca', 'orcacalf'], ['narwhal'], ['whaleshark'], ['whale', 'whitewhale'], ['bluewhale'], ['leviathan'],
+  ['whaleshark'], ['orca', 'orcacalf'], ['humpback', 'humpbackcalf'], ['whale', 'whitewhale'], ['bluewhale', 'bluecalf'], ['narwhal'], ['penguin'], ['leopardseal'], ['silverfish'], ['leviathan'],
 ];
 /** Half the sideways width a kind actually covers, where that differs from how far it is drawn (upright squid and jellyfish are narrow, a fish school is wide), so every column gets the same gap. */
-const COLUMN_EXTENT: Partial<Record<CreatureKind, number>> = { fish: 110, spidercrab: 180, bluetang: 160, clownfish: 160, jelly: 45 * JELLY_SCALE, moonjelly: 35, turtle: 55 * TURTLE_SCALES[TURTLE_SCALES.length - 1], stingray: 55, manta: 98, angler: 55, squid: 26, colossal: 60, giant: 50, bigfin: 35 };
+const COLUMN_EXTENT: Partial<Record<CreatureKind, number>> = { fish: 110, spidercrab: 180, bluetang: 160, clownfish: 160, jelly: 45 * JELLY_SCALE, moonjelly: 35, turtle: 55 * TURTLE_SCALES[TURTLE_SCALES.length - 1], stingray: 55, manta: 98, angler: 55, squid: 26, colossal: 60, giant: 50, bigfin: 35, penguin: 115, leopardseal: 90, silverfish: 100 };
 /** Kinds shown once instead of in three tints. */
-const SINGLE_VARIANT: CreatureKind[] = ['colossal', 'giant', 'orcacalf', 'narwhal'];
+const SINGLE_VARIANT: CreatureKind[] = ['penguin', 'leopardseal', 'silverfish', 'colossal', 'giant', 'orcacalf', 'narwhal', 'bluecalf', 'humpbackcalf'];
 /** Where column headings sit, and how far above its own tallest animal a heading is pushed up to when that animal reaches higher. */
 const HEADER_Y = 365;
 const HEADER_CLEAR = 95;
@@ -126,7 +135,7 @@ function build() {
   ([[0.45, 'short'], [0.61875, 'medium'], [0.84375, 'tall']] as const).forEach(([size, name]) => add({ label: `Kelp stalk (${name})`, deco: { kind: 'kelp', size, tint: 0.2 } }));
   ([[1.1, 'bunch'], [1.5, 'tall bunch']] as const).forEach(([size, name]) => add({ label: `Kelp ${name}`, deco: { kind: 'kelp', size, tint: 0.5 } }));
   add({ label: 'Kelp ribbon', deco: { kind: 'kelp', size: 1.2, tint: 0.85 } });
-  ([24, 28, 32] as const).forEach((m) => add({ label: `Giant kelp (${m} m)`, deco: { kind: 'giantkelp', size: (m * 10 - 260) / 260, tint: 0.4 } }));
+  GIANT_KELP_SIZES.forEach((size) => add({ label: `Giant kelp (${Math.round((260 + size * 260) / 10)} m)`, deco: { kind: 'giantkelp', size, tint: 0.4 } }));
   [0.1, 0.35, 0.6, 0.85].forEach((tint, i) => add({ label: `Coral ${i + 1}`, deco: { kind: 'coral', size: 0.6, tint } }));
   [0.1, 0.5, 0.9].forEach((tint, i) => add({ label: `Starfish ${i + 1}`, deco: { kind: 'starfish', size: 1, tint } }));
   [0.2, 0.8].forEach((tint, i) => add({ label: `Wood plank ${i + 1}`, deco: { kind: 'plank', size: 1.2, tint } }));
@@ -150,6 +159,7 @@ function build() {
 
   const rampFrom = x;
   const creatures: CatalogCreature[] = [];
+  const perches: { x: number; label: string }[] = [];
   const columns: { x: number; y: number; label: string; zones: string; kinds: CreatureKind[] }[] = [];
   let cursor = rampFrom + RAMP + 500;
   let walkEnd = cursor;
@@ -188,6 +198,7 @@ function build() {
         creatures.push({ kind, x, y: WALK_M * 10, tagY: WALK_M * 10, tint: 0.85, label: '', walk: [x - WALK_REACH, x + WALK_REACH] });
       }
     }
+    if (column[0] === 'penguin') perches.push({ x: cursor + extent, label: 'Emperor Penguin & chick (standing)' });
     cursor += extent * 2 + COLUMN_GAP;
     // leave room for the floor to drop to full depth after the last walking column
     if (WALKER_KINDS.includes(column[0])) {
@@ -215,7 +226,7 @@ function build() {
     return SHALLOW_M + ((WALK_M - SHALLOW_M) * down + (DEEP_M - WALK_M) * drop) * (1 - up);
   });
   const keepers = KEEPERS.map((k, i) => ({ ...k, x: KEEPER_START + i * KEEPER_GAP }));
-  return { width, floor, wrecks, terrain, creatures, columns, keepers };
+  return { width, floor, wrecks, terrain, creatures, columns, keepers, perches };
 }
 
 /** The test zone's layout: terrain, wrecks and items on a shallow floor beside the ship, then every animal hanging in open water. */

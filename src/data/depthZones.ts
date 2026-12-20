@@ -22,3 +22,11 @@ export const zoneIndexAt = (depth: number) => {
   while (i + 1 < DEPTH_ZONES.length && depth >= DEPTH_ZONES[i + 1].from) i++;
   return i;
 };
+
+/** Familiar heights, drawn as lines at the same depth below the surface (as if stood on end in the water). */
+export const LANDMARKS = [
+  { name: 'Eiffel Tower', m: 330 },
+  { name: 'Mount Everest', m: 8849 },
+  { name: 'Airliner cruising', m: 10700 },
+  { name: 'Challenger Deep', m: 10935 },
+];

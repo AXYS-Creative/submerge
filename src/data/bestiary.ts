@@ -1,7 +1,7 @@
 import { ZONES } from './zones';
 import { CREATURES, type CreatureKind } from './creatures';
 
-const UNLISTED: CreatureKind[] = ['leviathan', 'whitewhale', 'orcacalf'];
+const UNLISTED: CreatureKind[] = ['leviathan', 'whitewhale', 'orcacalf', 'bluecalf', 'humpbackcalf'];
 
 /** Every animal the catalog tracks, in the order they first show up across the zones. */
 export const BESTIARY: CreatureKind[] = [];
@@ -37,14 +37,20 @@ export const BEHAVIOR: Record<Exclude<CreatureKind, 'leviathan'>, string> = {
   manta: 'Glides along in long, slow passes.',
   turtle: 'Paddles lazily and shies away when you approach.',
   bluewhale: 'A gentle giant drifting through the water.',
+  humpback: 'Cruises slowly, its long flippers out and its broad flukes beating.',
   whaleshark: 'A gentle giant on slow, steady passes.',
   bigfin: 'Drifts in the deep on long, harmless arms.',
   orca: 'Cruises in pods. Bump one and it hunts you down.',
   orcacalf: 'Stays close to its mother.',
+  bluecalf: 'Stays close to its mother.',
+  humpbackcalf: 'Stays close to its mother.',
   viperfish: 'Prowls the dark with needle fangs and a long glowing lure. It drifts slowly after you, and a bump takes it out.',
+  penguin: 'Shoots through the shallows on beating flippers, and sometimes stands on the ice.',
+  leopardseal: 'Glides through the icy water, spotted belly pale, hunting penguins.',
+  silverfish: 'Tiny schools dart through the icy shallows, a favorite meal of the penguins.',
   narwhal: 'Cruises the icy water in small pods, long tusk first.',
-  whale: 'Cruises slowly, and now and then dives deep before returning.',
-  whitewhale: 'Dives like any sperm whale, but lunges when you get close.',
+  whale: 'Cruises slowly in the midnight dark, and now and then rises to the surface to breathe.',
+  whitewhale: 'Lives like any sperm whale, but lunges when you get close.',
   colossal: 'Ambushes from far away with a sudden lunge.',
   giant: 'Lunges with its long tentacles when you get close.',
 };

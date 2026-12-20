@@ -614,6 +614,51 @@ export class AudioManager {
     this.gullBus.gain.value = 1 - 0.55 * this.gullMuffled;
   }
 
+  /** A whale's blow: a breathy burst of air, then a shorter breath in. Muffled and quieter when heard from underwater. */
+  blow(volume = 1, pan = 0, muffled = false) {
+    if (!this.ctx || !this.master || volume <= 0.001) return;
+    const ctx = this.ctx;
+    const start = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * 2);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const out = ctx.createGain();
+    out.gain.value = 0.55 * volume * (muffled ? 0.4 : 1);
+    let tail: AudioNode = out;
+    if (muffled) {
+      const low = ctx.createBiquadFilter();
+      low.type = "lowpass";
+      low.frequency.value = 500;
+      tail = out.connect(low);
+    }
+    if (pan) {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = pan;
+      tail = tail.connect(panner);
+    }
+    tail.connect(this.master);
+    const breath = (at: number, dur: number, from: number, to: number, peak: number) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const band = ctx.createBiquadFilter();
+      band.type = "bandpass";
+      band.Q.value = 0.7;
+      band.frequency.setValueAtTime(from, start + at);
+      band.frequency.exponentialRampToValueAtTime(to, start + at + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, start + at);
+      g.gain.exponentialRampToValueAtTime(peak, start + at + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + at + dur);
+      src.connect(band).connect(g).connect(out);
+      src.start(start + at, Math.random());
+      src.stop(start + at + dur + 0.05);
+    };
+    breath(0, 0.9, 2200, 700, 1);
+    breath(0, 0.5, 400, 250, 0.7);
+    breath(1.0, 0.45, 600, 1500, 0.35);
+  }
+
   /** A steady hiss of rain, loud at the surface and muffled to a murmur once the sub is under. */
   rainTick(dt: number, level: number, depthM: number) {
     if (!this.ctx || !this.master) return;

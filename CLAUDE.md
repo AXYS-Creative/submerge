@@ -52,7 +52,7 @@ Each upgrade has `stock` slots in `src/data/upgrades.ts`, one per purchasable le
 | 5 Abyssal Plains | Palm Atoll | Plating, Battery, RO Electrolysis Unit |
 | 5 Abyssal Plains | Trench Pier | Bumpers, Sonar, dive weights |
 
-Abyssal Plains is 65,100 px wide (the minimap scrolls), the last 10,200 being bare plateau east of the rig (`layoutWidth` keeps loot, scenery, trash and animals spread over the first 44,100 of the original layout, so use it for any later extension at the east end; `stretch` is the 10,800 px inserted into the east trench, which that spread skips): a flat shelf 1150 m down at the far west edge, a 1500 m mountain with a peak about 100 m down under Palm Atoll and a lower one about 180 m down between the two islands and the Trench Pocket cave on its east side, a wide flat plain about 3800 m deep with the Titanic wreck (`titanic`, x 20000), then two bumpy trenches in the east (about 4400 m and 4900 m), then east of those a Hadal slot down to about 10,900 m (`HADAL_DEPTH`; below any plating sold, so it takes Hadal Titanium (test panel only) or the Challenger, Ulysses or shark skin; empty apart from rocks and the portal stone at the bottom), then a steep rise to a flat plateau 2320 m down (`ABYSSAL_PLATEAU`) at the far east end. The floor is `ABYSSAL_FLOOR` in `src/data/zones.ts`.
+Abyssal Plains is 65,100 px wide (the minimap scrolls), the last 10,200 being bare plateau east of the rig (`layoutWidth` keeps loot, scenery, trash and animals spread over the first 44,100 of the original layout, so use it for any later extension at the east end; `stretch` is the 10,800 px inserted into the east trench, which that spread skips): a flat shelf 1150 m down at the far west edge, a 1500 m mountain with a peak about 60 m down under Palm Atoll and a second one about 110 m down between the two islands (the pair 1950 px apart, each with a broad crown), both with coral and seagrass on their slopes (`beds`; coral only on even floor, `coralGround`), and the Trench Pocket cave on its east side, a wide flat plain about 3800 m deep with the Titanic wreck (`titanic`, x 20000), then two bumpy trenches in the east (about 4400 m and 4900 m), then east of those a Hadal slot down to about 10,900 m (`HADAL_DEPTH`; below any plating sold, so it takes Hadal Titanium (test panel only) or the Challenger, Ulysses or shark skin; empty apart from rocks and the portal stone at the bottom), then a steep rise to a flat plateau 2320 m down (`ABYSSAL_PLATEAU`) at the far east end. The floor is `ABYSSAL_FLOOR` in `src/data/zones.ts`.
 
 A floating oil rig (`rig` in `src/data/zones.ts`, drawn by `drawRig` in `src/art/rig.ts`) floats over the plateau at the far east end, x 57900 (the west anchors need to rest on the flat, not the slope). Underwater it is drawn in front of the parallax ridges and behind the sea floor. The platform is laid out in the units of a flat-art reference picture, 4.4 world px each (`S`), about 2300 px wide and 1760 px tall: three lattice legs the ship sails under, a red hull with white braces, a process level and a window block, then a flare tower, a lattice crane, scrubber towers, silos, tanks and pipework on top. The dusk shading mutes it at night, so `drawRigGlow` redraws the flare, windows, beacons and work lights over it. Underwater the legs go down to a pontoon about 25 m deep, with mooring lines to anchors on the plateau and a riser column to a wellhead. The riser has a rectangular guard frame down its first 500 m and a lamp every 50 m down to 750 m (`RIG_LAMPS`, which also light the dark water). It is scenery only, with no collision. The sonar outlines its underwater structure (`strokeRigOutline`, drawn in `SonarOutline`), and one of the zone's bigfin squid always spawns 25 to 70 m to one side of the riser.
 
@@ -108,11 +108,17 @@ Rusted steel barrels are scenery only, scattered around a wreck by `barrels` on 
 
 Abyssal Plains has a ship graveyard on its first flat, about 1500 m down at x 7050 to 10900: a galleon at each end, two sloops between them and 16 scattered planks in the gaps (`wrecks` and `debris` in `src/data/zones.ts`, wrecks after the Titanic so older saves keep their slots). The floor there is flattened (`yard` in `ABYSSAL_FLOOR`) so the wrecks sit level. Each galleon has a Treasure Chest and 2 barrels.
 
-Graveyard Loop (`caves` in the same file, after Trench Pocket so its loot slots stay put) is a looping cave under the western mountain: an east mouth in the cliff at 1200 m (x 5330), a tunnel west to a west mouth on the shelf near 1150 m (x 450), a lower tunnel curving down and back east at about 1700 m that climbs to a mouth on the flat at x 6350, and a ring room with a pillar (x 3350) joining the two levels, with four side rooms holding loot. It is `fixed`, so it never shifts.
+Trench Pocket (about 3000 m down, x 10450 to 13850) has an upper branch that climbs from x 12750, continues up and west as a thick tunnel and drops into a small thin loop round a pillar near x 11100 to 11600; a thin tunnel runs back east below it to rejoin the branch. Its west branch carries on from the gem room as a thick tunnel into a long cavern of five overlapping rooms (x 7750 to 10570, rooms 40 to 48 m across), with a low thin arch in its ceiling, a thin loop under its east end, a thin loop at its west end and a loot room beyond that (x 7300); `x0` is 7000 to cover it. Rooms with `formations` ([hanging, standing]) get a few stalactites and stalagmites (`buildFormations`, `Formation` in `src/game/world.ts`, drawn dimmed inside the cave clip in `renderScene` by `drawFormation` in `src/art/scenery.ts`, lumpy and blunt like the vent spires, and only placed where the wall under them is flat, so no bare base shows at a corner): backdrop only, with no collision, so treasure is never blocked. Its down branch continues from the pearl room as a thick tunnel that curves east, then turns back west in a thin loop that rejoins it at x 12350 (it no longer has any link to the main tunnel's east end), with a second thin loop hanging below it and a loot room at its bottom (x 12400, about 3690 m). Cave loot slots count on through every cave in the zone, so loot added to Trench Pocket after Graveyard Loop existed is marked `late` (`CavePassage` in `src/data/zones.ts`) and numbered after everything else, leaving the other slots in saves where they were. Use `late` for any new loot in an older cave.
+
+Graveyard Loop (`caves` in the same file, after Trench Pocket so its loot slots stay put) is a looping cave under the western mountain: an east mouth in the cliff at 1200 m (x 5330), a tunnel west to a west mouth on the shelf near 1150 m (x 450), a lower tunnel curving down and back east at about 1700 m that climbs to a mouth on the flat at x 6350, and a ring room with a pillar (x 3350) joining the two levels, with four side rooms holding loot: a curving nook up and to the left off the upper tunnel (x 4300 to 3880), a small loop round a rock pillar below it (x 1400 to 1850) that a thin tunnel joins to the ring room's shaft (a thin tunnel is a listed radius of 95 px, the thick ones 190), and two pockets off the lower tunnel (x 950 and 2750) joined at their rooms by a thin arching tunnel, and a thin tunnel running west and a little south from the ring room to a small loot pocket (x 2150). It is `fixed`, so it never shifts.
 
 ## Portal stone
 
 The ruby that opens the way to Crimson Sea lies at the bottom of the Hadal slot (`portalStone` in `src/data/zones.ts`), taken with the claw or by bumping it. It only appears with every achievement: the four trash cleanups, Fully Loaded (which includes Fusion Core), Marine Biologist and Just Keep Swimming (`allAchievementsEarned` in `src/game/save.ts`).
+
+## Starfish
+
+Starfish lie in every zone but the Catalog: on gentle open floor (`starfish` on a zone, laid by `layStarfish` in `src/game/world.ts` with a seed of its own so other scenery doesn't move, and in `beds`, which gives the Hadal slot some) and on cave floors (`starfish` on a cave, beside `stones`). Slopes over `STARFISH_SLOPE` are skipped and each tilts to the floor. Counts are scaled by `SCENERY_DENSITY` like rocks.
 
 ## Rare loot
 
@@ -122,11 +128,27 @@ Only 60% of the gold coins rolled for the floor and caves are laid (`COIN_KEEP` 
 
 Gold coins never lie alone in a cave below 1,200 m (`COIN_CAVE_LIMIT` in `src/game/world.ts`): a fixed `coin` or random roll in a passage that deep becomes another treasure. Coins on the open sea floor at any depth and coins beside a chest are unaffected.
 
+The crack between Abyssal Plains' two western peaks is a bumpy flat about 65 m wide at about 550 m (`valley` in `ABYSSAL_FLOOR`), not a sharp V, and `valleyLoot` gives it a 70% chance each game of a Sea Sapphire or Giant Pearl Clam on the floor there (`placeValleyLoot`, slot `VALLEY_SLOT`).
+
 Midnight Trench and Abyssal Plains also have `caveIdol`: each game, each zone has a 50% chance (`CAVE_IDOL_CHANCE` in `src/game/world.ts`) of a Sunken Idol in one of its cave chambers.
 
 ## Floor climbing
 
 Driving along the bottom, the sub keeps full speed on rises up to 15°, slows steadily to half speed from there to 30°, and stops at anything steeper (`climbPace` and `MAX_SLOPE` in `src/game/world.ts`, judged over `CLIMB_PROBE` px so small bumps don't count). Same on open floor (`World.floorPace`) and over and inside caves (`caveClimb` in `src/game/game.ts`).
+
+## Plants and light
+
+Kelp, giant kelp, seagrass and coral are never laid on floor deeper than 250 m (`PLANT_DEPTH` in `src/game/world.ts`), whatever placed them (scatter, meadows, forests or beds), since there is no sunlight below it.
+
+## Mountain guard
+
+`shy` on a zone (`src/data/zones.ts`) keeps listed kinds from spawning or swimming west of `from`: Abyssal Plains keeps whales (sperm, white, blue), orcas (calves too), whale sharks and giant, colossal and bigfin squid east of x 7700, 200 m clear of the western mountains (`MOUNTAIN_CLEAR`).
+
+`shy` can also set `to`, an east limit: Frozen Expanse keeps whales, orcas and squid west of x 30000, where the floor has climbed too shallow for them.
+
+## Frozen Expanse shore
+
+The zone is 38000 px wide (`FROZEN_KEYS` in `src/data/zones.ts`): about 3200 m deep at the west end, 1300 m under the ice shelf, then a steep climb to a 15 m shallows. `land` on the zone makes the floor rise out of the water from x 36200 to the east edge (`World.floorAt`), the ship stops 200 px past `from` (`World.shipEast`), and penguin families stand on the snow (`drawLandPenguins` in `src/art/polar.ts`). The sub can go up to the shoreline (`World.subEast`, where the sub's propeller leaves the water; loot, scenery and animals are laid no closer than `SHORE_LOOT_GAP` to it) and is pushed back like a spring past it (`SHORE_SLIDE` in `src/game/game.ts`), so it can't climb onto the land. Seaweed, limpet, conch shells and pearl clams (both sizes) are never laid in this zone (`where` in `src/data/items.ts`, which the catalog text follows).
 
 ## Turning
 
@@ -144,9 +166,31 @@ The sub only remarks on first sighting (`SPOT_NOTES` in `src/game/game.ts`) for 
 
 `bluetang` and `clownfish` are harmless schooling fish in zones 1 to 5 (hidden everywhere until Dory and Marlin are spotted), each traced from a flat-art reference (`blueTang` and `clownfish` in `src/art/creatures.ts`, drawn in the picture's own pixels). Unlike the small fish, a school stays together: each fish holds an offset from a point that patrols back and forth (`school` on `Creature`, kinds listed in `isReefFish`).
 
+## Humpback whale
+
+`humpback` is a harmless baleen whale in Midnight Trench (3), Abyssal Plains and Frozen Expanse (2 each, 25 to 300 m, listed last so other spawns keep their places), drawn behind the sea floor like the blue whale (`BACKGROUND_KINDS`). It is traced from a flat-art reference (`humpback` in `src/art/creatures.ts`, shapes in `src/art/humpbackShapes.ts`, in the picture's own pixels, mirrored by the caller) at `HUMPBACK_SCALE`, about 690 px long, with a muted darker blue than the reference, a smaller eye, and shaded like the blue whale: darker back, a lighter flank sheen, a pale pleated throat and belly. The rear half bends up and down (`HUMP_BEND`, `HUMP_SWING`) so the flukes beat as a mammal's do, and the two flippers sway a little.
+
+Blue whales and humpbacks each have a calf (`bluecalf` at 0.4 and `humpbackcalf` at 0.5 of the adult's size, same drawing), one in every zone the adult lives in (Frozen Expanse's humpback pair has one too), laid last in the list so other spawns keep their places. Like the orca calf, each follows the nearest adult of its kind, is left out of the creature catalog (`UNLISTED`), is harmless and stands under the adult in the Catalog zone. Humpbacks live in zones 4 to 6 and blue whales in zones 5 and 6 only. The blue whale is the mottled V3 drawing traced from a reference (`src/art/blueWhaleShapes.ts`).
+
+## Penguins
+
+Emperor penguins (`src/art/penguin.ts`, drawn in code from flat-art references). `penguin` is a harmless swimming adult (`drawPenguinSwim`: the standing adult laid flat with its head tipped up and flippers held out, darting at 170 px/s) in Frozen Expanse, two groups of 2 to 3 near the giant iceberg (`range`), and a bestiary entry. Standing adults and chicks (`drawPenguinStand`, `colony`, `drawColony`) are scenery, not creatures: families on the giant iceberg's flat top (`drawBergPenguins`, riding its bob), along the ice shelf's top (`drawShelfPenguins`, `shelfTopAt`) and on a small floe in the Catalog zone (`drawPenguinPerch`, `CATALOG.perches`), after the narwhal and before the leviathan. Standing penguins tilt to the slope and now and then bow their heads. No swimming chick yet.
+
+## Leopard seal
+
+`leopardseal` is a harmless swimming seal in Frozen Expanse, a pair near the penguins (`range` on the spawn, listed last so other spawns keep their places). It is drawn in code (`src/art/leopardSeal.ts`, 1000 units long at `LEOPARD_SEAL_SCALE`) after a flat-art reference, but straightened for swimming: the mouth hangs open with teeth, and the body sways in a wave that runs from the head to the tail while the fore-flipper paddles and the tail fan sweeps. The reference's curved body is kept for a future seal resting on the ice shelf or a floe.
+
+## Whales surfacing
+
+Sperm, white, blue and humpback whales, orcas and narwhals (calves follow their mother) come up to breathe on their own schedule: the first within 1 to 6 minutes of a zone loading, then every 3 to 6 minutes (`src/game/surfacing.ts`, `surfaceCourse`, called from `moveCreature` in `src/game/creatures.ts`), wherever they are in the zone, seen or not. It climbs at 125% of its cruise speed along an arc (`arcPitch`): as steep as 70° from deep water (a sperm whale from 900 m climbs nearly straight up), curving flat as it nears the surface (`Creature.surf`, drawn with `pitchOf` in `src/data/creatures.ts`, which lifts the usual tilt limit). It holds at the surface for about 5 s at 75% speed with two blows (a spout of spray and `AudioManager.blow`, a synthesized placeholder until a recording exists), then curves back down at normal speed to its cruising depth. Hunting orcas, chasing or dead animals, whales mid-dive, the Catalog zone and surfacing spots under ice wait or skip. The direction is picked to surface well clear of the ship (`SHIP_CLEAR`), and any ship still in the way is eased aside (`clearShip`), but only once some part of the body has actually broken the surface (`atSurface`, judged from points along the body). Each such part makes a splash, scaled to the whale's size, every time it goes in or out of the water (`splashPieces`, with a per-part cooldown so waves don't make it flicker). Whales keep their normal collisions and damage. The blow comes from the blowhole: for sperm and white whales the one drawn in `whale` (`blowhole` in `surfacing.ts`), for orcas just behind the eye (47% of the way along, ahead of the dorsal fin), for the others about a third of the way along. Sperm whales settle in the midnight zone three times in four and the twilight zone otherwise (`SPERM_MIDNIGHT`, `SPERM_TWILIGHT`), choosing again after each surfacing, so they are only in the sunlit zone while coming up to breathe. The spray and splashes are made in `Game.updateWhaleFx` from `World.surfFx`.
+
 ## Narwhal
 
 `narwhal` is a harmless whale found only in Frozen Expanse: a single pair near the surface east of the ice shelf and the research vessel (`range` on the spawn keeps them there), so sighting them doesn't compete with the rescue calls. It is traced from a flat-art reference (`narwhal` in `src/art/creatures.ts`). As a mammal its flukes beat up and down.
+
+## Deep giants
+
+Giant squid live in zones 4 to 6 (1000 to 1450 m in zones 5 and 6), and colossal squid and sperm whales in zones 5 and 6.
 
 ## Viperfish
 
@@ -158,7 +202,7 @@ The sub only remarks on first sighting (`SPOT_NOTES` in `src/game/game.ts`) for 
 
 ## Crabs
 
-`crab` is a harmless sea floor walker in every zone but the Crimson Sea, from the shallows down to the bottom of the midnight zone (3999 m), traced from a flat-art reference (`src/art/crab.ts`, left side mirrored). `walkCrab` and `standCrab` in `src/game/creatures.ts` move it: it strolls and pauses, tilts to the slope, bends each leg to the ground under that foot, raises and snaps its claws when the sub is near and scuttles away when it is close. Out on the sea floor it stays off steep ground and cave mouths (`World.crabGround`); the ones in caves are described under Clinging crabs. There are three sizes (`CRAB_SCALES`), drawn about 40% into the floor (`ground` in `WALKERS`) so the lower legs look like they are crawling. Walking animals go in `WALKER_KINDS` in `src/data/catalog.ts`: their catalog columns come first, over a raised floor, with one walking on it. `spidercrab` (`src/art/spiderCrab.ts`, both sides traced separately) is a much bigger, slower walker in three sizes (`SPIDER_CRAB_SCALES`) in Midnight Trench and Abyssal Plains (there only on the western mountain), 60 to 600 m down; its pincer arms lift and clack near the sub, and its long legs stretch and shear to reach the floor, drawn well into it (`ground` in `WALKERS`). How each walker stands and moves is in `WALKERS` in `src/data/creatures.ts`.
+`crab` is a harmless sea floor walker in every zone but the Crimson Sea, from the shallows down to the bottom of the midnight zone (3999 m), traced from a flat-art reference (`src/art/crab.ts`, left side mirrored). `walkCrab` and `standCrab` in `src/game/creatures.ts` move it: it strolls and pauses, tilts to the slope, bends each leg to the ground under that foot, raises and snaps its claws when the sub is near and scuttles away when it is close. Out on the sea floor it stays off steep ground and cave mouths (`World.crabGround`); the ones in caves are described under Clinging crabs. There are three sizes (`CRAB_SCALES`), drawn about 40% into the floor (`ground` in `WALKERS`) so the lower legs look like they are crawling. Walking animals go in `WALKER_KINDS` in `src/data/catalog.ts`: their catalog columns come first, over a raised floor, with one walking on it. `spidercrab` (`src/art/spiderCrab.ts`, both sides traced separately) is a much bigger, slower walker in three sizes (`SPIDER_CRAB_SCALES`) in Midnight Trench and Abyssal Plains (there only on the western mountain, a random 0 to 3 each game via `upTo`), 60 to 600 m down; its pincer arms lift and clack near the sub, and its long legs stretch and shear to reach the floor, drawn well into it (`ground` in `WALKERS`). How each walker stands and moves is in `WALKERS` in `src/data/creatures.ts`.
 
 ## Clinging crabs
 
@@ -166,7 +210,7 @@ Every difficulty (`src/game/clingers.ts`). A crab or spider crab the sub touches
 
 Crabs also live in the caves, in every difficulty (`caveCrabs` in `src/data/zones.ts`), crawling over floors, walls and ceilings (`src/game/crawl.ts`, `Creature.crawl`). Those in a hidden cave are not drawn or marked by sonar until the cave shows, and ones far from the sub hold still.
 
-Kelp Canyons, Midnight Trench and Abyssal Plains each have a dense patch of crabs (`crabPocket` in `src/data/zones.ts`), present in every difficulty, whose crabs stay within it.
+Kelp Canyons, Midnight Trench and Abyssal Plains each have a dense patch of crabs (`crabPocket` in `src/data/zones.ts`), present in every difficulty, whose crabs stay within it. Abyssal Plains' patch (x 17500) also has 5 whale rib cages lying among the crabs (`ribs` on `crabPocket`, floor only); the shark jaw bone has been removed.
 
 ## Color shades
 
@@ -183,6 +227,10 @@ The last zone, Catalog, is a test zone reached with the zone stepper in the test
 ## Creature catalog
 
 The Catalog section of the pause menu holds the Upgrades list and a Creatures list. `BESTIARY` in `src/data/bestiary.ts` is every animal that spawns in a zone's `creatures` (the leviathan, the white whale and the orca calf are left out: the white whale is a lone Easter egg in Abyssal Plains), in order of first appearance, so new spawns are tracked automatically. `save.seen` records them. In `renderScene` (`src/render/scene.ts`) an animal counts as seen once it is on screen and either in water still bright from the sun or inside the sub's own lights (the spotlight, not the sonar); `noteSeen` in `src/game/game.ts` toasts and awards Marine Biologist (`'bestiary'` in `save.achievements`) when all are seen. The Catalog test zone never records sightings. Unseen entries show as "?".
+
+## Depth meter labels
+
+Clicking a zone label on the depth meter cycles three modes (`zoneMode` in `src/ui/ui.ts`, saved per device): exact distances, "above / below" only, and exact distances plus dashed lines across the screen (`drawDepthLines` in `src/render/scene.ts`, `Game.depthLines`). White dashes mark each zone's top with its name; gold dots mark familiar heights (`LANDMARKS` in `src/data/depthZones.ts`) as if stood on end in the water. Lines hide with Zen mode and when not diving. The bottom label collapses in the deepest zone, as the top one does in the first.
 
 ## Hull creaks
 

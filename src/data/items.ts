@@ -46,9 +46,9 @@ export interface ItemDef {
 }
 
 export const ITEMS: Record<ItemKind, ItemDef> = {
-  seaweed: { name: 'Seaweed', value: 5, minDepth: 0, maxDepth: 160, weight: 10, size: 30, treasure: false },
-  shell: { name: 'Common Limpet Shell', value: 12, minDepth: 0, maxDepth: 220, weight: 6, size: 12, treasure: false },
-  conch: { name: 'Conch Shell', value: 20, minDepth: 0, maxDepth: 220, weight: 2, size: 12, treasure: false },
+  seaweed: { name: 'Seaweed', value: 5, minDepth: 0, maxDepth: 160, weight: 10, size: 30, treasure: false, where: { 5: 'none' } },
+  shell: { name: 'Common Limpet Shell', value: 12, minDepth: 0, maxDepth: 220, weight: 6, size: 12, treasure: false, where: { 5: 'none' } },
+  conch: { name: 'Conch Shell', value: 20, minDepth: 0, maxDepth: 220, weight: 2, size: 12, treasure: false, where: { 5: 'none' } },
   boot: { name: 'Old Boot', value: 0, minDepth: 0, maxDepth: 900, weight: 0, size: 19.5, treasure: false, trash: true },
   bottle: { name: 'Message in a Bottle', value: 0, minDepth: 0, maxDepth: 550, weight: 0, size: 19.5, treasure: false, trash: true },
   can: { name: 'Bent Can', value: 0, minDepth: 0, maxDepth: 900, weight: 0, size: 18, treasure: false, trash: true },
@@ -61,8 +61,8 @@ export const ITEMS: Record<ItemKind, ItemDef> = {
   coin: { name: 'Gold Coins', value: 45, minDepth: 20, maxDepth: 900, weight: 7, size: 12, treasure: true },
   anchor: { name: 'Anchor', value: 60, minDepth: 40, maxDepth: 900, weight: 4, size: 34, treasure: true, wreckOnly: true },
   wheel: { name: 'Ship Wheel', value: 90, minDepth: 80, maxDepth: 900, weight: 3, size: 27, treasure: true, wreckOnly: true },
-  pearl: { name: 'Pearl Clam', value: 180, minDepth: 0, maxDepth: 900, weight: 3, size: 14, treasure: true },
-  giantpearl: { name: 'Giant Pearl Clam', value: 360, minDepth: 0, maxDepth: 900, weight: 1, size: 28, treasure: true, where: { 0: 'none', 1: 'cave' } },
+  pearl: { name: 'Pearl Clam', value: 180, minDepth: 0, maxDepth: 900, weight: 3, size: 14, treasure: true, where: { 5: 'none' } },
+  giantpearl: { name: 'Giant Pearl Clam', value: 360, minDepth: 0, maxDepth: 900, weight: 1, size: 28, treasure: true, where: { 0: 'none', 1: 'cave', 5: 'none' } },
   goldbar: { name: 'Gold Bars', value: 275, minDepth: 180, maxDepth: 900, weight: 2.5, size: 30, treasure: true, wreckOnly: true },
   gem: { name: 'Sea Sapphire', value: 750, minDepth: 300, maxDepth: 900, weight: 1.5, size: 13, treasure: true, where: { 0: 'none' } },
   diamond: { name: 'Diamond', value: 1250, minDepth: 0, maxDepth: 0, weight: 0, size: 18, treasure: true },

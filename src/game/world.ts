@@ -2,11 +2,11 @@ import { RIG_RISER } from '../art/rig';
 import { ZONES, type ZoneDef, type CreatureSpawn, type CavePassage } from '../data/zones';
 import { ITEMS, ITEM_KINDS, type ItemKind } from '../data/items';
 import { CREATURES, type CreatureKind, isSchoolFish, isReefFish, WALKERS, type Walker, SHADE_COUNT, tintFor } from '../data/creatures';
-import { MONSTER_TRAIL, PX_PER_M, SCENERY_DENSITY } from '../config';
+import { MONSTER_TRAIL, PX_PER_M, SCENERY_DENSITY, SHIP_MARGIN } from '../config';
 import { BONE_KINDS, BONE_WEIGHTS, type BoneKind } from '../art/bones';
 import { clamp, money, mulberry32, rand, type Rng } from '../util';
 import { cling } from './crawl';
-import { CATALOG } from '../data/catalog';
+import { CATALOG, GIANT_KELP_SIZES } from '../data/catalog';
 import { createWreckFx } from './wreckfx';
 import { shelfContains } from '../art/polar';
 import type { WreckFx } from '../art/scenery';
@@ -83,11 +83,20 @@ function foundItem(kind: ItemKind): string[] {
 
 /** The sea floor never rises above this depth in px, so kelp, creatures and the ship stay clear of the surface. */
 const MIN_FLOOR = 15 * PX_PER_M;
+/** The shoreline: where the floor under its nose is this shallow (px), about when its propeller leaves the water, the sub can go no further and slides back. */
+/** Nothing is laid within this many px of the shoreline, so all of it can be reached. */
+const SHORE_LOOT_GAP = 150;
+const SUB_SHORE_DEPTH = 28;
+/** How far ahead of the sub's center its nose meets the floor. */
+const SUB_NOSE = 66;
 /** How gently the floor eases into MIN_FLOOR instead of flattening abruptly. */
 const FLOOR_SOFTNESS = 25;
 
 /** Closest two surface items may spawn to each other, in px. */
 const CORAL_SPACING = 150;
+const STARFISH_SLOPE = 0.35;
+/** Kelp, seagrass and coral are never laid on floor deeper than this (m): no sunlight below it. */
+const PLANT_DEPTH = 250;
 const ITEM_SPACING = 160;
 /** Loot slot numbers: cave loot takes 0 and up, then floor items and wreck chests start here. */
 export const FLOOR_SLOT = 100;
@@ -99,6 +108,7 @@ const COIN_CAVE_LIMIT = 1200;
 const CAVE_COIN_SLOT = 300;
 const WRECK_COIN_SLOT = 800;
 const CAVE_IDOL_SLOT = 400;
+const VALLEY_SLOT = 401;
 const CAVE_IDOL_CHANCE = 0.5;
 
 export interface Salvage {
@@ -305,6 +315,14 @@ export interface Creature {
   crawl?: { nx: number; ny: number };
   /** Seconds before the white whale can lunge again. */
   lungeWait?: number;
+  /** A whale coming up to breathe: climbing, holding at the surface or sinking back; `top` is its steepest pitch and `span` the height of the curve. */
+  surf?: { stage: 'rise' | 'hold' | 'fall'; t: number; top: number; span: number; hold: number; blown: number; puffing?: boolean; rest?: number; out?: boolean[]; cool?: number[] } | null;
+  /** The tilt a whale is drawn at while coming up to breathe and for a moment after, eased so it never snaps. */
+  pitch?: number;
+  /** A sperm whale's chosen cruising depth in px, picked anew after each surfacing. */
+  depthGoal?: number;
+  /** Seconds until this whale next surfaces. */
+  surfWait?: number;
   /** Seconds until a sperm whale's next dive. */
   nextDive: number;
   /** A sperm whale's dive in progress: how deep, whether it is going down, holding or coming up, and how long it stays down. */
@@ -315,6 +333,16 @@ export interface Creature {
   bite?: number;
   /** How lit the leviathan's eyes and body lights are, 0 (asleep) to 1. */
   glow?: number;
+}
+
+/** A stalactite (hangs from the ceiling at x, y) or stalagmite (`up`, stands on the floor) in a cave room: drawn behind everything, never solid. */
+export interface Formation {
+  x: number;
+  y: number;
+  len: number;
+  w: number;
+  lean: number;
+  up: boolean;
 }
 
 export interface Deco {
@@ -334,6 +362,10 @@ export class World {
   readonly width: number;
   /** Set each frame by the game: viperfish rise to shallower water after dark. */
   night = false;
+  /** Set each frame by the game: the clock the waves run on, where the ship floats, and the spray and splashes whales make at the surface. */
+  surfaceT = 0;
+  shipX = -1e9;
+  surfFx: { kind: 'blow' | 'spray' | 'splash'; x: number; y: number; size: number }[] = [];
   private readonly layoutWidth: number;
   /** Deepest point of the sea floor and of any tunnel or cavern. */
   readonly maxFloor: number;
@@ -346,6 +378,7 @@ export class World {
   readonly wreckFx: (WreckFx | null)[] = [];
   readonly creatures: Creature[] = [];
   readonly deco: Deco[] = [];
+  readonly formations: Formation[] = [];
   /** Name tags drawn in the world, used by the catalog zone. */
   readonly labels: { x: number; y: number; text: string; value?: boolean; note?: boolean; harmful?: boolean }[] = [];
   /** Catalog column headings, drawn larger than the name tags. */
@@ -421,6 +454,7 @@ export class World {
     this.coinRng = mulberry32((lootSeed ^ (index * 104729)) >>> 0);
 
     this.buildCave();
+    this.buildFormations();
     const cave = this.def.caves?.find((c) => c.abyss);
     this.abyss = cave?.abyss
       ? { from: cave.abyss.from * PX_PER_M, to: cave.abyss.to * PX_PER_M, zoom: cave.abyss.zoom, lair: { x: cave.abyss.lair[0], y: cave.abyss.lair[1] * PX_PER_M }, bones: cave.abyss.bones, relic: { x: cave.abyss.relic[0], y: cave.abyss.relic[1] * PX_PER_M } }
@@ -463,6 +497,7 @@ export class World {
     for (const it of this.items) if (it.cave !== undefined && it.cave >= FLOOR_SLOT && (taken.includes(it.cave) || (it.cave < CAVE_COIN_SLOT && this.scarceCoin(it.kind, it.cave)))) it.alive = false;
     this.placeCaveLoot(taken);
     if (this.def.caveIdol) this.placeCaveIdol(mulberry32((lootSeed ^ (index * 15485863)) >>> 0), taken);
+    if (this.def.valleyLoot) this.placeValleyLoot(mulberry32((lootSeed ^ (index * 32452843)) >>> 0), taken);
     this.def.wrecks.forEach((w, i) => {
       this.wreckFx.push(createWreckFx(w.kind));
       const kinds: ItemKind[] =
@@ -492,7 +527,7 @@ export class World {
       });
     });
     for (const spec of this.def.creatures) {
-      for (let i = 0; i < spec.count; i++) this.spawn(spec, i === 0 && spec.kind === 'bigfin' && this.def.rig ? this.def.rig.x + RIG_RISER : undefined);
+      for (let i = 0, n = spec.upTo ? Math.floor(this.rng() * (spec.count + 1)) : spec.count; i < n; i++) this.spawn(spec, i === 0 && spec.kind === 'bigfin' && this.def.rig ? this.def.rig.x + RIG_RISER : undefined);
     }
     this.spawnLeviathan();
     if (this.def.fishFriends) this.spawnFriends();
@@ -549,6 +584,25 @@ export class World {
     });
   }
 
+  /** The farthest east the ship sails: the shore where the zone has land, else its edge. */
+  get shipEast() {
+    const land = this.def.land;
+    return land ? land.from + 200 : this.width - SHIP_MARGIN;
+  }
+
+  /** The shoreline x where the sub meets the land, or the zone's edge. */
+  get subEast() {
+    const land = this.def.land;
+    if (!land) return this.width - 60;
+    this.subEastX ??= (() => {
+      let x = land.from;
+      while (x < this.width - 60 && this.floorAt(x + SUB_NOSE) > SUB_SHORE_DEPTH) x += 10;
+      return x;
+    })();
+    return this.subEastX;
+  }
+  private subEastX?: number;
+
   floorAt(x: number): number {
     let y = this.terrainAt(x);
     for (const sh of this.def.shafts ?? []) {
@@ -565,8 +619,13 @@ export class World {
       const u = clamp((hill.half + hill.ramp - Math.abs(x - hill.x)) / hill.ramp, 0, 1);
       y -= hill.height * PX_PER_M * u * u * (3 - 2 * u);
     }
-    if (y > MIN_FLOOR + FLOOR_SOFTNESS * 20) return y;
-    return MIN_FLOOR + FLOOR_SOFTNESS * Math.log(1 + Math.exp((y - MIN_FLOOR) / FLOOR_SOFTNESS));
+    if (y <= MIN_FLOOR + FLOOR_SOFTNESS * 20) y = MIN_FLOOR + FLOOR_SOFTNESS * Math.log(1 + Math.exp((y - MIN_FLOOR) / FLOOR_SOFTNESS));
+    const land = this.def.land;
+    if (land && x > land.from) {
+      const u = clamp((x - land.from) / (this.width - land.from), 0, 1);
+      y += (-land.height - y) * u * u * (3 - 2 * u);
+    }
+    return y;
   }
 
   /** Height of the abyss ceiling at x: a smooth, bumpy line like the sea floor. */
@@ -869,6 +928,37 @@ export class World {
     this.pocketBlobs = this.caveBlobs.splice(start);
   }
 
+  private buildFormations() {
+    this.passages.forEach((p, i) => {
+      if (!p.formations || p.pts.length !== 1) return;
+      const g = mulberry32(this.index * 9173 + i * 131 + 5);
+      const [cx, cm] = p.pts[0];
+      const cy = cm * PX_PER_M;
+      p.formations.forEach((count, k) => {
+        const up = k === 1;
+        const dir = up ? 1 : -1;
+        for (let n = 0; n < count; n++) {
+          for (let tries = 0; tries < 20; tries++) {
+            const x = cx + rand(g, -0.8, 0.8) * p.r;
+            if (this.caveSolid(x, cy) || this.formations.some((f) => f.up === up && Math.abs(f.x - x) < 90)) continue;
+            let y = cy;
+            while (Math.abs(y - cy) < p.r * 1.3 && !this.caveSolid(x, y + dir * 4)) y += dir * 4;
+            if (!this.caveSolid(x, y + dir * 4)) continue;
+            const w = rand(g, 16, 28);
+            const flat = (dx: number) => {
+              let sy = cy;
+              while (Math.abs(sy - cy) < p.r * 1.3 && !this.caveSolid(x + dx, sy + dir * 4)) sy += dir * 4;
+              return this.caveSolid(x + dx, sy + dir * 4) ? sy : Infinity;
+            };
+            if (Math.abs(flat(-w) - y) > 14 || Math.abs(flat(w) - y) > 14) continue;
+            this.formations.push({ x, y, len: rand(g, 40, 100), w, lean: rand(g, -8, 8), up });
+            break;
+          }
+        }
+      });
+    });
+  }
+
   /** Settled by the loot seed and slot alone, so it leaves every other find where it was. */
   private scarceCoin(kind: ItemKind, slot: number) {
     return kind === 'coin' && mulberry32((this.lootSeed ^ ((slot + 1) * 2654435761)) >>> 0)() >= COIN_KEEP;
@@ -877,7 +967,7 @@ export class World {
   private placeCaveLoot(taken: number[]) {
     const r = this.lootRng;
     let slot = 0;
-    for (const p of this.passages) {
+    for (const p of [...this.passages.filter((q) => !q.late), ...this.passages.filter((q) => q.late)]) {
       if (!p.loot) continue;
       const low = p.pts.reduce((a, b) => (b[1] > a[1] ? b : a));
       for (let i = 0; i < p.loot; i++) {
@@ -908,6 +998,21 @@ export class World {
         if (kind === 'chest') this.coinBeside(it, CAVE_COIN_SLOT + it.cave, true, taken);
       }
     }
+  }
+
+  private placeValleyLoot(r: Rng, taken: number[]) {
+    const v = this.def.valleyLoot!;
+    r();
+    if (r() >= v.chance) return;
+    const kind = v.kinds[Math.floor(r() * v.kinds.length)];
+    const x = v.x + rand(r, -150, 150);
+    const it = this.blankItem();
+    it.kind = kind;
+    it.x = x;
+    it.y = this.floorAt(x) - ITEMS[kind].size * 0.45;
+    it.cave = VALLEY_SLOT;
+    it.alive = !taken.includes(it.cave);
+    this.items.push(it);
   }
 
   private placeCaveIdol(r: Rng, taken: number[]) {
@@ -1018,6 +1123,14 @@ export class World {
     return this.deco.some((d) => d.kind === 'coral' && Math.abs(d.x - x) < gap);
   }
 
+  /** Coral only stands on an even stretch of floor, never on a corner or a steep face. */
+  private coralGround(x: number) {
+    const a = this.floorSlope(x - 90);
+    const b = this.floorSlope(x);
+    const c = this.floorSlope(x + 90);
+    return Math.max(Math.abs(a), Math.abs(b), Math.abs(c)) < 0.35 && Math.max(Math.abs(a - b), Math.abs(b - c)) < 0.12;
+  }
+
   /** Rise of the sea floor per px sideways at x, limited so planks never lean past a steep face. */
   private floorSlope(x: number) {
     return clamp((this.floorAt(x + 30) - this.floorAt(x - 30)) / 60, -0.8, 0.8);
@@ -1025,9 +1138,11 @@ export class World {
 
   /** A random x in the zone's layout, `margin` px in from its ends. */
   private layoutX(r: Rng, margin: number) {
-    const x = rand(r, margin, this.layoutWidth - margin);
+    let x = rand(r, margin, this.layoutWidth - margin);
     const s = this.def.stretch;
-    return s && x > s.at ? x + s.by : x;
+    if (s && x > s.at) x += s.by;
+    if (this.def.land && x > this.subEast - SHORE_LOOT_GAP) x = this.subEast - SHORE_LOOT_GAP - (Math.abs(x - this.subEast) % 1500);
+    return x;
   }
 
   private buildDeco(r: Rng) {
@@ -1065,7 +1180,8 @@ export class World {
       for (let j = 0; j < n; j++) {
         const x = f.x0 + (j + 0.5) * step + rand(g, -step * 0.45, step * 0.45);
         const giant = g() < (f.giant ?? 0.7);
-        this.deco.push({ kind: giant ? 'giantkelp' : 'kelp', x, y: this.floorAt(x), size: rand(g, 0.5, 1.4), phase: g() * 10, tint: g(), push: 0, pushV: 0 });
+        const size = giant ? GIANT_KELP_SIZES[Math.floor(g() * GIANT_KELP_SIZES.length)] : rand(g, 0.5, 1.4);
+        this.deco.push({ kind: giant ? 'giantkelp' : 'kelp', x, y: this.floorAt(x), size, phase: g() * 10, tint: g(), push: 0, pushV: 0 });
       }
     });
     this.def.beds?.forEach((b, i) => {
@@ -1073,14 +1189,21 @@ export class World {
       const put = (kind: Deco['kind'], count = 0) => {
         for (let j = 0; j < scaled(count); j++) {
           const x = rand(g, b.x0, b.x1);
-          if (kind === 'coral' && this.coralNear(x, CORAL_SPACING)) continue;
-          this.deco.push({ kind, x, y: this.floorAt(x), size: rand(g, 0.7, 1.4), phase: g() * 10, tint: g(), push: kind === 'coral' ? this.floorSlope(x) : 0, pushV: 0 });
+          if (kind === 'coral' && (this.coralNear(x, CORAL_SPACING) || !this.coralGround(x))) continue;
+          if (kind === 'starfish' && Math.abs(this.floorSlope(x)) > STARFISH_SLOPE) continue;
+          this.deco.push({ kind, x, y: this.floorAt(x), size: rand(g, 0.7, 1.4), phase: g() * 10, tint: g(), push: kind === 'coral' || kind === 'starfish' ? this.floorSlope(x) : 0, pushV: 0 });
         }
       };
       put('rock', b.rocks);
       put('coral', b.coral);
       put('kelp', b.kelp);
+      put('starfish', b.starfish);
     });
+    this.layStarfish();
+    for (let i = this.deco.length - 1; i >= 0; i--) {
+      const d = this.deco[i];
+      if ((d.kind === 'kelp' || d.kind === 'giantkelp' || d.kind === 'coral') && d.y / PX_PER_M > PLANT_DEPTH) this.deco.splice(i, 1);
+    }
     if (this.abyss) {
       const { x, y } = this.abyss.relic;
       let ground = y;
@@ -1124,7 +1247,7 @@ export class World {
       lay(x, (v) => floorBelow(v, g - 30));
       placed++;
     }
-    const WOOD: Record<string, [number, number, number]> = { sloop: [3, -212, 212], galleon: [5, -420, 420], containers: [4, -330, 300], freighter: [6, 0, 2800], titanic: [8, -1300, 1300] };
+    const WOOD: Record<string, [number, number, number]> = { sloop: [3, -212, 212], galleon: [5, -420, 420], containers: [4, -330, 300], freighter: [6, 0, 2800], titanic: [8, -900, 900] };
     for (const w of this.def.wrecks) {
       const [n, from, to] = WOOD[w.kind];
       const lootX = w.x + (w.kind === 'freighter' ? 1400 : w.kind === 'titanic' ? 0 : w.kind === 'containers' ? 200 : w.kind === 'galleon' ? 340 : 138);
@@ -1153,6 +1276,19 @@ export class World {
     const caveSum = (key: 'stones' | 'starfish') => scaled(this.def.caves?.reduce((n, c) => n + (c[key] ?? 0), 0) ?? 0);
     this.scatterCave(r, tunnels, floorBelow, noFloor, 'stone', caveSum('stones'), 0.5, 1.7);
     this.scatterCave(r, tunnels, floorBelow, noFloor, 'starfish', caveSum('starfish'), 0.5, 1.6);
+  }
+
+  /** Starfish on gentle open floor over the zone's layout, with a seed of their own so no other scenery moves. */
+  private layStarfish() {
+    const g = mulberry32(this.index * 9001 + 17);
+    const n = Math.round((this.def.starfish ?? 0) * SCENERY_DENSITY);
+    for (let placed = 0, tries = 0; placed < n && tries < n * 20; tries++) {
+      const x = this.layoutX(g, 100);
+      const slope = this.floorSlope(x);
+      if (Math.abs(slope) > STARFISH_SLOPE) continue;
+      this.deco.push({ kind: 'starfish', x, y: this.floorAt(x), size: rand(g, 0.7, 1.4), phase: g() * 10, tint: g(), push: slope, pushV: 0 });
+      placed++;
+    }
   }
 
   /** Lays each wreck's barrels on flat ground along it, apart from each other, with a seed of their own so no other scenery moves. */
@@ -1400,13 +1536,14 @@ export class World {
       this.labels.push({ x: k.x, y: 34, text: k.label });
       shops.forEach((text, i) => this.labels.push({ x: k.x, y: 34 + 18 * (i + 1), text, note: true }));
     }
+    for (const p of CATALOG.perches) this.labels.push({ x: p.x, y: 120, text: p.label });
     for (const col of CATALOG.columns) this.headers.push({ x: col.x, y: col.y, text: col.label, sub: col.zones, found: foundIn(col.kinds), harmful: col.kinds.some((k) => CREATURES[k].harmful) });
     for (const e of CATALOG.creatures) {
       const y = e.y;
       for (let i = 0; i < (isSchoolFish(e.kind) ? 5 : 1); i++) {
         this.creatures.push({
           kind: e.kind,
-          x: e.x + (i - 2) * (isReefFish(e.kind) ? 38 : e.kind === 'fish' ? 40 : 0),
+          x: e.x + (i - 2) * (isReefFish(e.kind) ? 38 : e.kind === 'fish' ? 40 : e.kind === 'silverfish' ? 36 : 0),
           y: y + (i % 2) * 24,
           vx: 0,
           vy: 0,
@@ -1478,7 +1615,7 @@ export class World {
     }
   }
 
-  private spawnCrabPocket({ x: at, half, count }: NonNullable<ZoneDef['crabPocket']>) {
+  private spawnCrabPocket({ x: at, half, count, ribs = 0 }: NonNullable<ZoneDef['crabPocket']>) {
     const r = this.rng;
     const maxDepth = 3999;
     for (let i = 0, tries = 0; i < count && tries < count * 10; tries++) {
@@ -1491,6 +1628,13 @@ export class World {
         speed: 0, state: 'idle', dying: 0, timer: rand(r, 0, 2), phase: r() * 10, tint: r(), beat: [at - half, at + half], nextDive: 0, plan: null,
       });
       i++;
+    }
+    for (let n = 0, tries = 0; n < ribs && tries < ribs * 20; tries++) {
+      const x = at + rand(r, -half * 1.1, half * 1.1);
+      if (!this.crabGround(x, maxDepth, WALKERS.crab!) || this.deco.some((d) => d.kind === 'ribs' && Math.abs(d.x - x) < 110)) continue;
+      const slope = Math.atan2(this.floorAt(x + 40) - this.floorAt(x - 40), 80);
+      this.deco.push({ kind: 'ribs', x, y: this.floorAt(x), size: rand(r, 0.8, 1.3), phase: r() * 10, tint: r(), push: clamp(slope, -0.5, 0.5), pushV: 0 });
+      n++;
     }
   }
 
@@ -1509,6 +1653,8 @@ export class World {
     const limit = spec.kind === 'spidercrab' ? 200 : 30;
     for (let tries = 0; tries < limit; tries++) {
       const x = spec.range ? rand(r, spec.range[0] + 300, spec.range[1] - 300) : beside === undefined ? this.layoutX(r, 300) : beside + (r() < 0.5 ? -1 : 1) * rand(r, 250, 700);
+      const shy = this.def.shy;
+      if (shy?.kinds.includes(spec.kind) && (x < (shy.from ?? 0) || x > (shy.to ?? Infinity))) continue;
       if (CREATURES[spec.kind].harmful && this.def.islands.some((isl) => Math.abs(isl.x - x) < 1000)) continue;
       const minY = spec.minDepth * PX_PER_M;
       const maxY = Math.min(spec.maxDepth * PX_PER_M, this.floorAt(x) - 60);
@@ -1525,16 +1671,17 @@ export class World {
       const shade = reef ? Math.floor(r() * shades) : 0;
       const patrol = reef ? { x, range: rand(r, 350, 700), rate: rand(r, 0.07, 0.1), p: r() * Math.PI * 2, t: 0 } : null;
       const tint = r();
+      const [spreadX, spreadY] = spec.kind === 'silverfish' ? [90, 45] : [260, 130];
       const facing = r() < 0.5 ? 1 : -1;
       for (let i = 0; i < n; i++) {
         const spread = spec.group ? 1 : 0;
-        const cy = Math.min(Math.max(y + (spread ? rand(r, -130, 130) : 0), minY), Math.max(minY, this.floorAt(x) - 60));
+        const cy = Math.min(Math.max(y + (spread ? rand(r, -spreadY, spreadY) : 0), minY), Math.max(minY, this.floorAt(x) - 60));
         // A loose two-row formation, so the school's fish do not stack on each other.
         const dx = reef ? (i - (n - 1) / 2) * 32 + rand(r, -7, 7) : 0;
         const ty = reef ? Math.max(y + (i % 2 ? 16 : -16) + rand(r, -7, 7), minY) : 0;
         this.creatures.push({
           kind: spec.kind,
-          x: crab ? x : reef ? x + dx : x + (spread ? rand(r, -260, 260) : rand(r, -50, 50)),
+          x: crab ? x : reef ? x + dx : x + (spread ? rand(r, -spreadX, spreadX) : rand(r, -50, 50)),
           y: crab ? y : reef ? ty : spread ? cy : y + rand(r, -30, 30),
           vx: 0,
           vy: 0,

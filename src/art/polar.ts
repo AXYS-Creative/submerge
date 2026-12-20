@@ -1,4 +1,5 @@
 import { clamp, lerp, mixColor, waveY } from '../util';
+import { colony, drawColony, type Perched } from './penguin';
 
 const hash = (n: number, salt = 0) => {
   const v = Math.sin(n * 127.1 + salt * 311.7) * 43758.5453;
@@ -85,18 +86,20 @@ function bergShape(seed: number, w: number, h: number, deep: number): BergShape 
   const key = `${seed}|${w}|${h}|${deep}`;
   let s = shapes.get(key);
   if (s) return s;
-  const n = 5 + Math.floor(hash(seed, 1) * 3);
-  const crown = Math.max(1, Math.min(n - 2, Math.round(n / 2 + (hash(seed, 2) - 0.5) * 2)));
-  const top: [number, number][] = [[-w / 2, 0]];
-  for (let i = 0; i < n; i++) {
-    const u = (i + 0.5) / n;
-    const x = -w / 2 + u * w + (hash(seed, 10 + i) - 0.5) * (w / n) * 0.5;
-    const lift = i === crown ? 1 : 0.45 + hash(seed, 20 + i) * 0.45;
-    const edge = 1.05 - Math.abs(2 * u - 1) * 0.6;
-    top.push([x - (w / n) * 0.18, -h * lift * edge * 0.55]);
-    top.push([x + (w / n) * 0.12, -h * lift * edge]);
-  }
-  top.push([w / 2, 0]);
+  const crownU = 0.3 + hash(seed, 2) * 0.4;
+  const bumps = [0, 1, 2].map((k) => ({ u: 0.15 + hash(seed, 10 + k) * 0.7, s: 0.1 + hash(seed, 13 + k) * 0.08, a: 0.04 + hash(seed, 16 + k) * 0.1 }));
+  const bump = (u: number, c: number, sd: number) => Math.exp(-(((u - c) / sd) ** 2));
+  const steps = 56;
+  const raw = Array.from({ length: steps + 1 }, (_, i) => {
+    const u = i / steps;
+    const dome = Math.pow(Math.max(0, 1 - Math.abs(2 * u - 1) ** 2.8), 0.55);
+    let y = 0.6 * dome;
+    for (const b of bumps) y += b.a * bump(u, b.u, b.s) * dome;
+    y += 0.3 * bump(u, crownU, 0.09) * dome;
+    return y;
+  });
+  const peak = Math.max(...raw) || 1;
+  const top: [number, number][] = raw.map((y, i) => [-w / 2 + (i / steps) * w, -(y / peak) * h]);
   const hs = w / 2;
   const prof = (u: number) => (u < 0.14 ? 1 + 0.12 * (u / 0.14) : 1.12 * (1 - ((u - 0.14) / 0.86) * 0.86));
   const side = (dir: number, k: number) =>
@@ -119,6 +122,29 @@ function bergShape(seed: number, w: number, h: number, deep: number): BergShape 
   shapes.set(key, s);
   return s;
 }
+
+/** The height (a negative y) of an iceberg's top at sideways offset x from its center, by its outline. */
+function bergTopAt(top: [number, number][], x: number) {
+  const n = top.length - 1;
+  const f = clamp(((x + (top[n][0] - top[0][0]) / 2) / (top[n][0] - top[0][0])) * n, 0, n);
+  const i = Math.min(n - 1, Math.floor(f));
+  return lerp(top[i][1], top[i + 1][1], f - i);
+}
+
+const GIANT_COLONIES = [-0.24, 0.2];
+
+/** Penguins standing on a berg's flat top, in the berg's own coordinates. */
+function drawBergPenguins(ctx: CanvasRenderingContext2D, b: Berg, members: Perched[][], t: number, night: number) {
+  const { top } = bergShape(b.seed, b.w, b.h, b.deep);
+  members.forEach((group, i) => {
+    ctx.save();
+    ctx.translate(b.w * GIANT_COLONIES[i], 0);
+    drawColony(ctx, group, (dx) => bergTopAt(top, b.w * GIANT_COLONIES[i] + dx), t, night);
+    ctx.restore();
+  });
+}
+
+const giantColonies = GIANT_COLONIES.map((_, i) => colony(90 + i));
 
 const FACET_TONES = ['#FFFFFF', '#E4F6FF', '#BFE8F8', '#8CCBEF', '#5FA9E4', '#3F86D2'];
 
@@ -387,7 +413,18 @@ export function drawPolarGiant(ctx: CanvasRenderingContext2D, left: number, righ
   ctx.fillRect(-b.w, top, b.w * 2, b.deep + 40);
   ctx.restore();
   drawBergTip(ctx, b.seed, b.w, b.h, b.deep, night);
+  drawBergPenguins(ctx, b, giantColonies, t, night);
   ctx.restore();
+}
+
+/** A small flat floe for the Catalog zone with an adult and a chick standing on it, at the waterline. */
+export function drawPenguinPerch(ctx: CanvasRenderingContext2D, t: number, night: number) {
+  const b: Berg = { x: 0, w: 220, h: 34, deep: 70, seed: 412 };
+  const family: Perched[] = [{ dx: -26, chick: false, flip: 1, ph: 1 }, { dx: 24, chick: true, flip: -1, ph: 4 }];
+  drawBergHull(ctx, b.seed, b.w, b.h, b.deep, night);
+  drawBergTip(ctx, b.seed, b.w, b.h, b.deep, night);
+  const { top } = bergShape(b.seed, b.w, b.h, b.deep);
+  drawColony(ctx, family, (dx) => bergTopAt(top, dx), t, night, 0.45);
 }
 
 /** Clips to the big iceberg's outline, crown and underwater mass together, so the surface water can be drawn over it again. */
@@ -493,6 +530,58 @@ export function shelfPolygon(shelf: { x0: number; x1: number; height: number }):
   }
   shelfShapes.set(key, pts);
   return pts;
+}
+
+const shelfTops = new Map<string, number>();
+
+/** The height of the shelf's top surface at world x (a negative y): the highest edge of its outline above that x. */
+export function shelfTopAt(shelf: { x0: number; x1: number; height: number }, x: number) {
+  const key = `${shelf.x0}|${Math.round(x)}`;
+  const hit = shelfTops.get(key);
+  if (hit !== undefined) return hit;
+  const poly = shelfPolygon(shelf);
+  let best = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i];
+    const [bx, by] = poly[(i + 1) % poly.length];
+    if ((ax - x) * (bx - x) > 0 || ax === bx) continue;
+    best = Math.min(best, ay + ((by - ay) * (x - ax)) / (bx - ax));
+  }
+  shelfTops.set(key, best);
+  return best;
+}
+
+const SHELF_COLONY_SPACING = 400;
+
+/** Penguin families standing along the shelf's top, drawn over it in world coordinates. */
+export function drawShelfPenguins(ctx: CanvasRenderingContext2D, view: { left: number; right: number }, shelf: { x0: number; x1: number; height: number }, t: number, night: number) {
+  const lo = Math.max(shelf.x0 + 200, view.left - 120);
+  const hi = Math.min(shelf.x1 - 200, view.right + 120);
+  for (let c = Math.floor(lo / SHELF_COLONY_SPACING); c <= Math.floor(hi / SHELF_COLONY_SPACING); c++) {
+    if (hash(c, 31) < 0.3) continue;
+    const cx = c * SHELF_COLONY_SPACING + hash(c, 32) * SHELF_COLONY_SPACING;
+    if (cx < shelf.x0 + 200 || cx > shelf.x1 - 200) continue;
+    ctx.save();
+    ctx.translate(cx, 0);
+    drawColony(ctx, colony(c + 500), (dx) => shelfTopAt(shelf, cx + dx), t, night);
+    ctx.restore();
+  }
+}
+
+/** Penguin families standing on the snowy shore at the zone's east end. */
+export function drawLandPenguins(ctx: CanvasRenderingContext2D, view: { left: number; right: number }, land: { from: number }, width: number, topAt: (x: number) => number, t: number, night: number) {
+  const gap = 380;
+  const lo = Math.max(land.from + 500, view.left - 120);
+  const hi = Math.min(width - 150, view.right + 120);
+  for (let c = Math.floor(lo / gap); c <= Math.floor(hi / gap); c++) {
+    if (hash(c, 41) < 0.15) continue;
+    const cx = c * gap + hash(c, 42) * gap;
+    if (cx < land.from + 500 || cx > width - 150 || topAt(cx) > -30) continue;
+    ctx.save();
+    ctx.translate(cx, 0);
+    drawColony(ctx, colony(c + 900), (dx) => topAt(cx + dx), t, night);
+    ctx.restore();
+  }
 }
 
 /** True when (x, y) lies inside the shelf's ice (ignoring its tunnels). */
