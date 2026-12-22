@@ -7,7 +7,9 @@ import { clamp, damp, waveY } from '../util';
 const BASE_SPEED: Partial<Record<Creature['kind'], number>> = { whale: 42, whitewhale: 42, bluewhale: 30, humpback: 38, orca: 70, narwhal: 55 };
 export const SURFACERS = new Set(Object.keys(BASE_SPEED));
 
-const RISE_PACE = 1.5;
+const RISE_PACE = 4.2;
+const FALL_PACE = 3.4;
+const MAX_SPEED = 190;
 const SURFACE_PACE = 0.75;
 const WAIT_FIRST = [60, 360];
 const WAIT_NEXT = [180, 360];
@@ -16,6 +18,7 @@ const MIN_PITCH = 0.1;
 const BLOWS = [0.6, 2.9];
 const BLOW_LEN = 1.6;
 const SHIP_CLEAR = 520;
+const AFTER_SURFACE = [60, 120];
 
 const rand = ([lo, hi]: number[]) => lo + Math.random() * (hi - lo);
 
@@ -89,7 +92,7 @@ function splashPieces(c: Creature, world: World, dt: number) {
 }
 
 function ready(c: Creature, world: World) {
-  if (c.state === 'dead' || c.state === 'lunge' || c.state === 'chase' || c.hunt || c.plan || (world.def.catalog && !c.free)) return false;
+  if (c.state === 'dead' || c.state === 'lunge' || c.state === 'chase' || c.hunt || c.stalk || c.plan || (world.def.catalog && !c.free)) return false;
   return c.y > surfaceLevel(c, world) + creatureRadius(c) * 2;
 }
 
@@ -161,7 +164,8 @@ export function surfaceCourse(c: Creature, dt: number, world: World): { vx: numb
     c.pitch ??= 0;
     c.pitch += (target - c.pitch) * damp(2, dt);
   };
-  const swim = (pace: number, pitch: number, climbing: boolean) => ({ vx: dir * base * pace * Math.cos(pitch), vy: (climbing ? -1 : 1) * base * pace * Math.sin(pitch), k: 2.5 });
+  const speed = (pace: number) => (pace > SURFACE_PACE ? Math.min(base * pace, MAX_SPEED) : base * pace);
+  const swim = (pace: number, pitch: number, climbing: boolean) => ({ vx: dir * speed(pace) * Math.cos(pitch), vy: (climbing ? -1 : 1) * speed(pace) * Math.sin(pitch), k: 2.5 });
 
   if (s.stage === 'rise') {
     if (h < 6) {
@@ -201,11 +205,12 @@ export function surfaceCourse(c: Creature, dt: number, world: World): { vx: numb
     c.surfWait = rand(WAIT_NEXT);
     c.nextDive = 45 + Math.random() * 75;
     c.depthGoal = undefined;
+    c.huntWait = Math.max(c.huntWait ?? 0, rand(AFTER_SURFACE));
     return null;
   }
   const pitch = arcPitch(depth, Math.min(s.top, 1), s.span);
   tilt(pitch);
-  return swim(1, pitch, false);
+  return swim(FALL_PACE, pitch, false);
 }
 
 /** Eases a ship out of the way of a whale coming up through it. */

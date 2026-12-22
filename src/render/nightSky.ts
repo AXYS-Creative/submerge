@@ -132,7 +132,15 @@ export function drawStars({ ctx, w, h, top, t, alpha }: SkyView, moon: Spot | nu
   const band = h * 0.95;
   if (!sparse) {
     ctx.globalAlpha = alpha;
+    ctx.save();
+    if (moon) {
+      ctx.beginPath();
+      ctx.rect(-w, -h * 40, w * 3, h * 40 + h);
+      ctx.arc(moon.x, moon.y, moon.r - 2.5, 0, Math.PI * 2);
+      ctx.clip('evenodd');
+    }
     ctx.drawImage(milkyWay(), 0, -h, w, h * 0.9);
+    ctx.restore();
   }
   ctx.fillStyle = '#E4ECFF';
   for (let b = 0; b * band < top; b++) {

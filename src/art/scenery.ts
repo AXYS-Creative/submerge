@@ -81,19 +81,110 @@ function fillRounded(ctx: CanvasRenderingContext2D, color: string, width = 5) {
   ctx.stroke();
 }
 
-/** A curved reflection hugging the top-left corner of a window, like the sub's nose glass. */
-function windowShine(ctx: CanvasRenderingContext2D, x: number, y: number, h: number, alpha: number) {
-  ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+/** How lit the ship's glass is (0 to 1) and which way the light lies in the ship's own space (canvas angle: 0 is forward, -PI/2 is up). */
+let shipShine = { k: 1, angle: Math.PI * 1.3 };
+export const setShipLight = (k: number, angle: number) => { shipShine = { k, angle }; };
+
+type Pt = [number, number];
+
+/** A closed outline with its corners rounded, resampled every `step` px so a stretch of it can be picked by length. */
+function roundedLoop(pts: Pt[], r: number, step = 0.8): Pt[] {
+  const coarse: Pt[] = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const [px, py] = pts[(i + n - 1) % n];
+    const [x, y] = pts[i];
+    const [nx, ny] = pts[(i + 1) % n];
+    const lp = Math.hypot(px - x, py - y);
+    const ln = Math.hypot(nx - x, ny - y);
+    const rr = Math.min(r, lp / 2, ln / 2);
+    const ax = x + ((px - x) / lp) * rr, ay = y + ((py - y) / lp) * rr;
+    const bx = x + ((nx - x) / ln) * rr, by = y + ((ny - y) / ln) * rr;
+    for (let j = 0; j <= 8; j++) {
+      const u = j / 8;
+      coarse.push([(1 - u) * (1 - u) * ax + 2 * (1 - u) * u * x + u * u * bx, (1 - u) * (1 - u) * ay + 2 * (1 - u) * u * y + u * u * by]);
+    }
+  }
+  const out: Pt[] = [];
+  for (let i = 0; i < coarse.length; i++) {
+    const [x0, y0] = coarse[i];
+    const [x1, y1] = coarse[(i + 1) % coarse.length];
+    const parts = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / step));
+    for (let j = 0; j < parts; j++) out.push([x0 + ((x1 - x0) * j) / parts, y0 + ((y1 - y0) * j) / parts]);
+  }
+  return out;
+}
+
+/** A reflection that runs along a glass pane's inner edge: it sits where the light points from the pane's middle, is a dot when the light is low or overhead, and stretches around the corner at about 45 degrees. */
+function glassShine(ctx: CanvasRenderingContext2D, outline: Pt[], radius: number, cx: number, cy: number, maxLen: number, alpha: number) {
+  const { k, angle } = shipShine;
+  const u = Math.cos(angle);
+  const elev = Math.atan2(-Math.sin(angle), Math.abs(u));
+  const fade = clamp01((elev + 0.15) / 0.3) * k;
+  if (fade <= 0) return;
+  const loop = roundedLoop(outline, radius);
+  const n = loop.length;
+  const cos = (i: number) => {
+    const [x, y] = loop[(i + n) % n];
+    const dx = x - cx, dy = y - cy;
+    return (dx * Math.cos(angle) + dy * Math.sin(angle)) / (Math.hypot(dx, dy) || 1);
+  };
+  let bi = 0;
+  let best = -2;
+  for (let i = 0; i < n; i++) {
+    const c = cos(i);
+    if (c > best) { best = c; bi = i; }
+  }
+  const c0 = cos(bi - 1), c2 = cos(bi + 1);
+  const bend = c0 - 2 * best + c2;
+  const at = bi + (bend < -1e-9 ? Math.max(-0.5, Math.min(0.5, (0.5 * (c0 - c2)) / bend)) : 0);
+  const pointAt = (f: number): Pt => {
+    const i = Math.floor(f);
+    const u = f - i;
+    const a = loop[((i % n) + n) % n];
+    const b = loop[(((i + 1) % n) + n) % n];
+    return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  };
+  const e = Math.min(Math.max(elev, 0), Math.PI / 2);
+  const half = ((0.04 + 0.96 * Math.sin(2 * e)) * maxLen) / 1.6;
+  ctx.strokeStyle = `rgba(255,255,255,${alpha * fade})`;
   ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   ctx.beginPath();
-  ctx.moveTo(x + 3, y + h - 3);
-  ctx.quadraticCurveTo(x + 3, y + 3, x + 9, y + 3);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(x + 13, y + 3);
-  ctx.lineTo(x + 16, y + 3);
+  const [sx, sy] = pointAt(at - half);
+  ctx.moveTo(sx, sy);
+  for (let f = Math.floor(at - half) + 1; f < at + half; f++) {
+    const [x, y] = pointAt(f);
+    ctx.lineTo(x, y);
+  }
+  const [ex, ey] = pointAt(at + half);
+  ctx.lineTo(ex + 0.001, ey);
   ctx.stroke();
 }
+
+/** The reflection along the wheelhouse dome's rim: a dot low on either side, a long arc around 45 degrees, a dot at the top. */
+function domeShine(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, alpha: number) {
+  const { k, angle } = shipShine;
+  const u = Math.cos(angle);
+  const elev = Math.atan2(-Math.sin(angle), Math.abs(u));
+  const fade = clamp01((elev + 0.15) / 0.3) * k;
+  if (fade <= 0) return;
+  const e = Math.min(Math.max(elev, 0), Math.PI / 2);
+  const mid = u > 0 ? -e : -Math.PI + e;
+  const span = 0.12 + 0.98 * Math.sin(2 * e);
+  const lo = -Math.PI + 0.3, hi = -0.3;
+  const a0 = Math.min(Math.max(mid - span / 2, lo), hi - 0.12);
+  const a1 = Math.max(Math.min(mid + span / 2, hi), a0 + 0.12);
+  ctx.strokeStyle = `rgba(255,255,255,${alpha * fade})`;
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(x, y, r, a0, a1);
+  ctx.stroke();
+}
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 /** Snow resting on the ship's roofs, deck edge, bow rail and masts. */
 function drawShipSnow(ctx: CanvasRenderingContext2D) {
@@ -132,7 +223,7 @@ function drawShipSnow(ctx: CanvasRenderingContext2D) {
   ctx.restore();
 }
 
-export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -1 = 1, night = 0, tier = 0, oxygen = 0, alert = 0, prop = 0, propLevel = 0, skin: SkinId = 'standard', snow = false, sonar = 0, lamps = 1) {
+export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -1 = 1, night = 0, tier = 0, oxygen = 0, alert = 0, prop = 0, propLevel = 0, skin: SkinId = 'standard', snow = false, sonar = 0, lamps = 0) {
   if (skin === 'sm13') return drawIronShip(ctx, t, facing, night, oxygen, alert, prop, propLevel, sonar, lamps);
   const c = SHIP_TIERS[tier];
   const gate = skin === 'oceangate';
@@ -184,11 +275,7 @@ export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -
   ctx.beginPath();
   ctx.arc(24, -98, 7, Math.PI, 0);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.arc(24, -98, 4.2, Math.PI * 1.1, Math.PI * 1.5);
-  ctx.stroke();
+  domeShine(ctx, 24, -98, 4.2, 0.9);
   drawSonarGear(ctx, t, sonar, c.accent);
   ctx.fillStyle = c.deck;
   ctx.beginPath();
@@ -218,7 +305,7 @@ export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -
     rrect(ctx, x, -68, 22, 12, 4.5);
     ctx.fill();
     if (night > 0) glow(ctx, x + 11, -62, 40, 0.4 * night);
-    windowShine(ctx, x, -68, 12, shine);
+    glassShine(ctx, [[x + 3, -65], [x + 19, -65], [x + 19, -59], [x + 3, -59]], 2.5, x + 11, -62, 20, shine);
   }
   ctx.beginPath();
   ctx.moveTo(62, -68);
@@ -226,16 +313,7 @@ export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -
   ctx.lineTo(62, -56);
   ctx.closePath();
   fillRounded(ctx, glass, 3);
-  ctx.strokeStyle = `rgba(255,255,255,${shine})`;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(65, -59);
-  ctx.quadraticCurveTo(65, -62.4, 68, -60.4);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(70.5, -58.7);
-  ctx.lineTo(72.5, -57.4);
-  ctx.stroke();
+  glassShine(ctx, [[64.5, -64.6], [74.7, -58.5], [64.5, -58.5]], 1.5, 66.4, -60.5, 9, shine);
 
   for (const l of SHIP_LAMPS) {
     ctx.strokeStyle = c.dark;
@@ -247,39 +325,38 @@ export function drawShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -
     ctx.fillStyle = c.dark;
     rrect(ctx, l.x - 5, l.y - 5, 10, 8, 3);
     ctx.fill();
-    ctx.fillStyle = lamps > 0.5 && night > 0.3 ? '#FFF6D8' : '#8A93A3';
+    ctx.fillStyle = lamps > 0.5 ? '#FFF6D8' : '#8A93A3';
     ctx.beginPath();
     ctx.arc(l.x + l.dir * 2, l.y - 1, 2.5, 0, Math.PI * 2);
     ctx.fill();
-    if (lamps * night > 0) glow(ctx, l.x + l.dir * 2, l.y - 1, 26, 0.6 * night * lamps);
+    if (lamps > 0) glow(ctx, l.x + l.dir * 2, l.y - 1, 26, 0.6 * lamps);
   }
 
   if (night > 0) {
-    glow(ctx, 8, -128, 30, 0.5 * night);
     glow(ctx, CRANE_TIP.x, CRANE_TIP.y, 30, 0.5 * night);
     ctx.fillStyle = '#FFD66B';
-    for (const [x, y] of [[8, -128], [CRANE_TIP.x, CRANE_TIP.y]]) {
-      ctx.beginPath();
-      ctx.arc(x, y, 3.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.beginPath();
+    ctx.arc(CRANE_TIP.x, CRANE_TIP.y, 3.5, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  ctx.fillStyle = c.accent;
+  const beaconOn = night > 0.5;
+  if (beaconOn) glow(ctx, 8, -127, 30, 0.5);
+  ctx.fillStyle = beaconOn ? '#FFD66B' : c.accent;
   ctx.beginPath();
-  ctx.arc(8, -126, 3, 0, Math.PI * 2);
+  ctx.arc(8, -127, 3.5, 0, Math.PI * 2);
   ctx.fill();
   if (alert > 0.02) {
     const pulse = 0.5 + 0.5 * Math.sin(t * 8);
-    glow(ctx, 8, -128, 26 + 22 * pulse, alert);
+    glow(ctx, 8, -127, 26 + 22 * pulse, alert);
     ctx.fillStyle = '#FFD34D';
     ctx.beginPath();
-    ctx.arc(8, -128, 4 + pulse, 0, Math.PI * 2);
+    ctx.arc(8, -127, 4 + pulse, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = `rgba(255,211,77,${alert * (1 - pulse)})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(8, -128, 8 + 12 * pulse, 0, Math.PI * 2);
+    ctx.arc(8, -127, 8 + 12 * pulse, 0, Math.PI * 2);
     ctx.stroke();
   }
 
@@ -2199,7 +2276,8 @@ function drawBarrel(ctx: CanvasRenderingContext2D, size: number, tint: number, s
   ctx.restore();
 }
 
-function drawStarfish(ctx: CanvasRenderingContext2D, size: number, tint: number) {
+function drawStarfish(ctx: CanvasRenderingContext2D, fullSize: number, tint: number) {
+  const size = fullSize * 0.5;
   const color = STARFISH[Math.floor(frac(tint * 8.7) * STARFISH.length)];
   const arms = STAR_ARMS[Math.floor(frac(tint * 31.3) * STAR_ARMS.length)];
   const inner = 0.3 + frac(tint * 57.1) * 0.25;

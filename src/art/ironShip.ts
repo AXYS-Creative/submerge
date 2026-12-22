@@ -43,7 +43,7 @@ const hullPath = (ctx: CanvasRenderingContext2D) => {
 };
 
 /** The SM-13 skin's mothership: a rusted, boxy support ship with a heavy gantry crane, built to match the iron-lung submarine. Same crane tip and lamp spots as the standard ship. */
-export function drawIronShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -1, night: number, oxygen: number, alert: number, prop: number, propLevel: number, sonar: number, lamps = 1) {
+export function drawIronShip(ctx: CanvasRenderingContext2D, t: number, facing: 1 | -1, night: number, oxygen: number, alert: number, prop: number, propLevel: number, sonar: number, lamps = 0) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   const lit = night > 0.3;
@@ -262,11 +262,11 @@ export function drawIronShip(ctx: CanvasRenderingContext2D, t: number, facing: 1
     ctx.fillStyle = DARK;
     rrect(ctx, l.x - 5, l.y - 5, 10, 8, 3);
     ctx.fill();
-    ctx.fillStyle = lamps > 0.5 && night > 0.3 ? '#FFF6D8' : '#8A7A70';
+    ctx.fillStyle = lamps > 0.5 ? '#FFF6D8' : '#8A7A70';
     ctx.beginPath();
     ctx.arc(l.x + l.dir * 2, l.y - 1, 2.5, 0, Math.PI * 2);
     ctx.fill();
-    if (lamps * night > 0) glow(ctx, l.x + l.dir * 2, l.y - 1, 26, 0.6 * night * lamps);
+    if (lamps > 0) glow(ctx, l.x + l.dir * 2, l.y - 1, 26, 0.6 * lamps);
   }
 
   if (night > 0) {

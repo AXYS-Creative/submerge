@@ -7,12 +7,14 @@ import { Input } from "./input";
 import { World, FLOOR_SLOT, CHEST_SLOT, MAX_SLOPE, CLIMB_PROBE, climbPace, type Creature, type ItemInst } from "./world";
 import { updateWreckFx } from "./wreckfx";
 import { updateCreature } from "./creatures";
+import { tickReplacements } from "./hunting";
 import { clearShip } from "./surfacing";
 import { DAY_SECONDS, NOON, START_DAY, daylight } from "../render/daylight";
 import { rainAt } from "../render/weather";
 import { AudioManager, distanceGain } from "./audio";
 import { allAchievementsEarned, fullyUpgraded, loadSave, newSave, writeSave, type GearToggle, type Difficulty, type SaveData, type SwitchMode } from "./save";
 import { CLEANUP_BONUS, GEAR, TRASH_GIFTS, STATS, UPGRADES, topLevel, UPGRADE_ORDER, WEIGHTS, stockAt, type GearId, type Loadout, type UpgradeId } from "../data/upgrades";
+import { WetSub } from "../render/wetSub";
 import { ULYSSES_REACH, ULYSSES_TAIL, ULYSSES_WEIGHTS } from "../art/ulysses";
 import { weightMounts, WEIGHT_Y, GATE_THRUSTER_BUBBLES, ELECTROLYSIS_VENT, challengerBase, challengerWeights } from "../art/sub";
 import { ITEMS, ITEM_KINDS, REGROW_KINDS, type ItemKind } from "../data/items";
@@ -157,6 +159,8 @@ export interface Dust {
   r: number;
   life: number;
   max: number;
+  /** A squid's ink: dark and growing as it fades. */
+  ink?: boolean;
 }
 
 export interface Popup {
@@ -297,6 +301,8 @@ const SURFACE_STAY = 38;
 const SHIP_HINT_ENTER = SURFACE_STAY + 22;
 const SHIP_HINT_STAY = SURFACE_STAY + 32;
 const DEATH_FADE_END = 6;
+/** The whale's bite is the bite sound played at this rate: lower and longer (a third of the speed is three times as long). */
+const WHALE_BITE_RATE = 1 / 3;
 const SURFACE_Y = 8;
 const SURFACE_RAMP = 12;
 const SURFACE_GRAVITY = 1100;
@@ -440,6 +446,7 @@ export class Game {
   pingAt = -99;
   /** Switched off with L / O from the ship; both come back on at the next dive. */
   shipLampOff = false;
+  private shipLampsOn: boolean | null = null;
   shipSonarOff = false;
   private shipLampLevel = 1;
   private shipFlicker = 0;
@@ -506,6 +513,7 @@ export class Game {
   reel = 0;
   /** How far the crane has lifted the docked sub out of the water, 0 (at the waterline) to 1. */
   private hoist = 1;
+  wet = new WetSub();
   /** The ship's propeller spin, purely cosmetic. */
   shipProp = 0;
   private hoistDir = 0;
@@ -778,7 +786,7 @@ export class Game {
   get shipLampPower() {
     const elapsed = FLICKER_TIME - this.shipFlicker;
     const dip = this.shipFlicker > 0 && ((elapsed > 0.05 && elapsed < 0.15) || (elapsed > 0.27 && elapsed < 0.37));
-    return this.shipLampLevel * (dip ? 0.2 : 1);
+    return this.shipLampsOn && !this.intro ? this.shipLampLevel * (dip ? 0.2 : 1) : 0;
   }
 
   get shipBoosting() {
@@ -1513,6 +1521,11 @@ export class Game {
     this.flicker = Math.max(0, this.flicker - dt);
     this.shipFlicker = Math.max(0, this.shipFlicker - dt);
     this.shipLampLevel += ((this.shipLampOff ? 0 : 1) - this.shipLampLevel) * damp(14, dt);
+    const dark = !!this.world.def.space || daylight(this.day).night > 0.5;
+    if (dark !== this.shipLampsOn) {
+      if (this.shipLampsOn !== null && this.mode === 'docked' && !this.shipLampOff) this.audio.shipLightSwitch();
+      this.shipLampsOn = dark;
+    }
     if (this.radioFx >= 0) {
       const before = this.radioFx;
       this.radioFx += dt;
@@ -1540,6 +1553,7 @@ export class Game {
     if (this.lostBumpers.length) this.tickLostBumpers(dt);
     if (this.implode) this.tickImplode(dt);
     if (this.sinkSpeed !== null) this.tickSink(dt);
+    if (this.intro) this.speech = [];
     if (this.speech.length) {
       for (const b of this.speech) {
         b.life -= dt;
@@ -1640,6 +1654,7 @@ export class Game {
       ? { x: this.ship.x, y: MONSTER_WATCH_DEPTH * PX_PER_M }
       : null;
     const creatures = this.world.creatures;
+    this.world.hunting = this.save.difficulty === "challenge";
     this.world.night = daylight(this.day).night > 0.5;
     this.world.surfaceT = this.t;
     this.world.shipX = this.ship.x;
@@ -1651,6 +1666,8 @@ export class Game {
       if (creatures[i].state === "dead" && creatures[i].dying > DEATH_FADE_END)
         creatures.splice(i, 1);
     }
+    this.world.sight = { x: this.cam.x, y: this.cam.y, hw: this.view.w / 2, hh: this.view.h / 2 };
+    tickReplacements(this.world, dt);
     this.updateWhaleFx(dt);
     this.world.trackReveal(this.sub.x, this.sub.y, dt);
     this.updateExplored();
@@ -1676,7 +1693,15 @@ export class Game {
       const pan = clamp((e.x - listenX) / 1500, -1, 1);
       if (e.kind === "spray") burst(e.x, e.y, 2, 340 * Math.sqrt(e.size), 70 * e.size, 3.2);
       else if (e.kind === "blow") this.audio.blow(reach * reach, pan, under);
-      else {
+      else if (e.kind === "bite") this.audio.play("bite", reach * reach, pan, WHALE_BITE_RATE);
+      else if (e.kind === "ink") {
+        for (let i = 0, n = Math.round(6 * e.size); i < n; i++) {
+          const life = 2.5 + Math.random() * 2;
+          const a = Math.random() * Math.PI * 2;
+          const v = 20 + Math.random() * 60 * e.size;
+          this.dust.push({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 10 + Math.random() * 14 * Math.sqrt(e.size), life, max: life, ink: true });
+        }
+      } else {
         burst(e.x, e.y, Math.round(10 + 14 * e.size), 260 * Math.sqrt(e.size), 220 * e.size, 3);
         const level = waveY(e.x, this.t);
         this.foam.push({ x: e.x, y: level, vx: 0, vy: 0, r: 8 * e.size, life: 1.6, max: 1.6, spray: false });
@@ -1711,7 +1736,17 @@ export class Game {
     return this.shipCruise;
   }
 
+  private tickSurfaceWet(dt: number) {
+    const s = this.sub;
+    const top = s.y + this.surfaceBob - (this.save.skin === "ulysses" ? 64 : 22);
+    const wy = waveY(s.x, this.t);
+    if (top > wy + 4) this.wet.stop();
+    else if (!this.wet.active && !this.wet.needDive && top < wy - 2) this.wet.start(true);
+    if (this.wet.active) this.wet.update(dt, top < wy, { x: s.x, y: s.y + this.surfaceBob, facing: s.facing, tilt: s.tilt }, (x) => waveY(x, this.t));
+  }
+
   private updateDocked(dt: number) {
+    this.wet.update(dt, this.hoist >= 1, { x: this.sub.x, y: this.sub.y + this.surfaceBob, facing: this.sub.facing, tilt: this.sub.tilt }, (x) => waveY(x, this.t));
     this.tickDistress(dt);
     const raw = this.input.axis().x;
     const ax = this.updateShipCruise(raw) || raw;
@@ -1762,7 +1797,7 @@ export class Game {
     this.emitWake(dt, Math.abs(this.ship.vx) / 280);
     this.placeDockedSub();
 
-    const lampsLit = !!this.world.def.space || daylight(this.day).night > 0.05;
+    const lampsLit = !!this.world.def.space || daylight(this.day).night > 0.5;
     if (this.input.pressed("lamp") && this.up.light >= 1 && lampsLit) {
       this.shipLampOff = !this.shipLampOff;
       this.shipFlicker = this.shipLampOff ? 0 : FLICKER_TIME * 0.8;
@@ -1832,6 +1867,7 @@ export class Game {
   launch() {
     if (this.mode !== "docked") return;
     this.mode = "diving";
+    this.wet.stop(true);
     this.shipLampOff = false;
     this.shipSonarOff = false;
     this.shipCruise = 0;
@@ -2033,6 +2069,7 @@ export class Game {
     this.mode = "docked";
     this.radioCall = false;
     this.hoist = 0;
+    this.wet.start();
     this.lowering = false;
     const beast = this.monster.stage === "chase" || this.monster.stage === "watch";
     this.resetSub(beast);
@@ -2092,6 +2129,7 @@ export class Game {
   }
 
   private updateDiving(dt: number) {
+    this.tickSurfaceWet(dt);
     const s = this.sub;
     if (this.swallow) return this.tickSwallow(dt, this.swallow);
     if (this.vesselVisit) return this.tickVessel(dt, this.vesselVisit);
@@ -2441,7 +2479,7 @@ export class Game {
     for (const c of this.world.creatures) {
       if (this.debugFast || this.world.def.catalog || c.state === "dead") continue;
       if (this.save.skin === "ulysses") continue;
-      if (!CREATURES[c.kind].harmful) continue;
+      if (!CREATURES[c.kind].harmful || c.prey?.stage === "held") continue;
       if (c.kind === "leviathan") {
         if (c.state === "rest") continue;
         if (Math.hypot(c.x - s.x, c.y - s.y) < CREATURES.leviathan.radius * 0.8 + SUB_RADIUS) {
@@ -3436,6 +3474,7 @@ export class Game {
 
   /** Moves the wrecked sub back to the ship once the player dismisses the wreck message. */
   private recover() {
+    this.wet.stop();
     this.leaveWreck();
     this.crack = null;
     this.crackMessage = null;

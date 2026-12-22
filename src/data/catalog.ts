@@ -72,7 +72,10 @@ const WALK_M = 112;
 const WALKER_KINDS: CreatureKind[] = ['crab', 'spidercrab'];
 const WALK_REACH = 130;
 const DEEP_M = 200;
-const TERRAIN_START = 1200;
+/** TEMPORARY test stage for sperm whale hunting, in deep open water under the keepers' deck; the terrain starts after it. */
+const STAGE_END = 3000;
+const STAGE_M = 100;
+const TERRAIN_START = 3900;
 const TERRAIN_GAP = 200;
 const RAMP = 700;
 /** Depth in px of the first animal in each species column, and the gap between stacked variants. */
@@ -223,10 +226,12 @@ function build() {
     const down = smooth(Math.min(1, Math.max(0, (i * 100 - rampFrom) / RAMP)));
     const up = smooth(Math.min(1, Math.max(0, (i * 100 - rampBack) / RAMP)));
     const drop = smooth(Math.min(1, Math.max(0, (i * 100 - walkEnd) / RAMP)));
-    return SHALLOW_M + ((WALK_M - SHALLOW_M) * down + (DEEP_M - WALK_M) * drop) * (1 - up);
+    const stage = 1 - smooth(Math.min(1, Math.max(0, (i * 100 - STAGE_END) / RAMP)));
+    return SHALLOW_M + ((WALK_M - SHALLOW_M) * down + (DEEP_M - WALK_M) * drop) * (1 - up) + (STAGE_M - SHALLOW_M) * stage;
   });
   const keepers = KEEPERS.map((k, i) => ({ ...k, x: KEEPER_START + i * KEEPER_GAP }));
-  return { width, floor, wrecks, terrain, creatures, columns, keepers, perches };
+  const stage = { x0: 300, x1: STAGE_END - 300, whaleY: 450 };
+  return { width, floor, wrecks, terrain, creatures, columns, keepers, perches, stage };
 }
 
 /** The test zone's layout: terrain, wrecks and items on a shallow floor beside the ship, then every animal hanging in open water. */

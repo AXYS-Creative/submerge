@@ -1,4 +1,4 @@
-import type { Creature } from '../game/world';
+import type { Creature, SquidPiece } from '../game/world';
 import { drawCrab } from './crab';
 import { drawPenguinSwim } from './penguin';
 import { drawLeopardSeal } from './leopardSeal';
@@ -100,8 +100,10 @@ export function anglerLure(c: Creature) {
 }
 
 export type LeviathanPart = 'all' | 'back' | 'front';
+/** A squid held in a whale's jaws is drawn in two parts, the body behind the whale and the arms over it. */
+export type DrawPart = LeviathanPart | 'arms' | 'body';
 
-export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, part: LeviathanPart = 'all') {
+export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, part: DrawPart = 'all') {
   ctx.save();
   ctx.translate(c.x, c.y);
   ctx.lineJoin = 'round';
@@ -241,12 +243,12 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, part: L
     case 'colossal':
       ctx.rotate(c.angle + Math.PI / 2);
       ctx.scale(COLOSSAL_SCALE, COLOSSAL_SCALE);
-      squid(ctx, c, c.tint > SPOTTED_TINT ? COLOSSAL_SPOTTED : COLOSSAL_PALETTE);
+      squid(ctx, c, c.tint > SPOTTED_TINT ? COLOSSAL_SPOTTED : COLOSSAL_PALETTE, 11, 0, 1, part);
       break;
     case 'giant':
       ctx.rotate(c.angle + Math.PI / 2);
       ctx.scale(GIANT_SCALE, GIANT_SCALE);
-      squid(ctx, c, c.tint > SPOTTED_TINT ? GIANT_SPOTTED : GIANT_PALETTE, GIANT_TENTACLE, 26, 0.88);
+      squid(ctx, c, c.tint > SPOTTED_TINT ? GIANT_SPOTTED : GIANT_PALETTE, GIANT_TENTACLE, 26, 0.88, part);
       break;
     case 'orca':
     case 'orcacalf': {
@@ -416,7 +418,7 @@ function whale(ctx: CanvasRenderingContext2D, c: Creature, white = false) {
   layers();
   ctx.restore();
 
-  const open = Math.pow(0.5 - 0.5 * Math.cos(c.phase * 0.3), 2) * 0.32;
+  const open = white ? Math.pow(0.5 - 0.5 * Math.cos(c.phase * 0.3), 2) * 0.32 : 0.6 * (c.mouth ?? 0);
   const hingeX = 158;
   const hingeY = 34;
   const mouth = (t: number): [number, number] => [
@@ -3350,6 +3352,69 @@ const COLOSSAL_SPOTTED: SquidPalette = { arm: '#8A3A44', body: '#A74C4C', spot: 
 const SHORT_ARM_LEN = [6, 4, 7, 0, 5, 4, 0, 6, 5, 7];
 /** Squid with a tint above this are the spotted kind. */
 const SPOTTED_TINT = 0.7;
+/** Seconds a torn-off tentacle takes to fade as it sinks. */
+export const SQUID_PIECE_LIFE = 45;
+/** Seconds a sperm whale chews after eating a squid. */
+export const CHEW_TIME = 5;
+
+/** What a chewing sperm whale still has in its mouth: a bit of tentacle, drawn behind the whale so it shows through the gap between the jaws and slides back into its body. */
+export function drawChew(ctx: CanvasRenderingContext2D, c: Creature) {
+  const ch = c.chew;
+  if (!ch) return;
+  const f = Math.min(1, ch.t / CHEW_TIME);
+  const slide = (g: number) => g * g * (3 - 2 * g);
+  const e = slide(f);
+  const trail = slide(Math.max(0, f - 0.15) / 0.85);
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.scale(c.facing * WHALE_SCALE, WHALE_SCALE);
+  ctx.rotate(whalePitch(c));
+  ctx.save();
+  ctx.translate(205 - 110 * trail, 52 - 30 * trail);
+  ctx.scale(1 - 0.35 * trail, 1 - 0.35 * trail);
+  drawSquidPiece(ctx, { kind: ch.kind, spotted: ch.spotted, x: 0, y: 0, vx: 0, vy: 0, rot: Math.PI / 2 + Math.sin(ch.t * 3) * 0.25, vr: 0, len: 40, width: 7, t: ch.t * 0.4, sway: ch.t * 0.4, rest: false, phase: 0 });
+  ctx.restore();
+  ctx.translate(205 - 110 * e, 44 - 30 * e);
+  ctx.rotate(Math.PI / 2 + Math.sin(ch.t * 2.5) * 0.08);
+  const k = 0.36 * (1 - 0.35 * e);
+  ctx.scale(k, k);
+  ctx.translate(0, 55);
+  ctx.beginPath();
+  ctx.rect(-40, -100, 80, 72);
+  ctx.clip();
+  const big = ch.kind === 'colossal';
+  const pal = big ? (ch.spotted ? COLOSSAL_SPOTTED : COLOSSAL_PALETTE) : ch.spotted ? GIANT_SPOTTED : GIANT_PALETTE;
+  squid(ctx, c, pal, 11, big ? 0 : 26, big ? 1 : 0.88, 'body');
+  ctx.restore();
+}
+
+/** A tentacle torn off a squid: a short tapered length of arm with a few suckers, lying along local +y, wavering as it sinks. */
+export function drawSquidPiece(ctx: CanvasRenderingContext2D, p: SquidPiece) {
+  const pal = p.kind === 'colossal' ? (p.spotted ? COLOSSAL_SPOTTED : COLOSSAL_PALETTE) : p.spotted ? GIANT_SPOTTED : GIANT_PALETTE;
+  const n = 7;
+  const at = (i: number): [number, number] => [Math.sin(p.sway * 2.2 + p.phase + i * 0.8) * p.len * 0.05 * i, (p.len * i) / n];
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(p.rot);
+  ctx.globalAlpha = Math.min(1, (SQUID_PIECE_LIFE - p.t) / 8);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = pal.arm;
+  for (let i = 0; i < n; i++) {
+    ctx.lineWidth = p.width * (1 - (i / n) * 0.65);
+    ctx.beginPath();
+    ctx.moveTo(...at(i));
+    ctx.lineTo(...at(i + 1));
+    ctx.stroke();
+  }
+  ctx.fillStyle = pal.sucker;
+  for (let i = 1; i < n; i++) {
+    const [x, y] = at(i);
+    ctx.beginPath();
+    ctx.arc(x + (i % 2 ? 1 : -1) * p.width * 0.18, y, p.width * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
 
 /** Fixed speckle positions over the mantle, fins and head of a spotted squid. */
 const SQUID_SPECKLES = (() => {
@@ -3369,10 +3434,10 @@ const SQUID_SPECKLES = (() => {
   return dots;
 })();
 
-function squid(ctx: CanvasRenderingContext2D, c: Creature, pal: SquidPalette = SQUID_PALETTE, tentacleLen = 11, finExtra = 0, finWidth = 1) {
+function squid(ctx: CanvasRenderingContext2D, c: Creature, pal: SquidPalette = SQUID_PALETTE, tentacleLen = 11, finExtra = 0, finWidth = 1, part: DrawPart = 'all') {
   const lunging = c.state === 'lunge';
   ctx.strokeStyle = pal.arm;
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < (part === 'body' ? 0 : 10); i++) {
     const x0 = -16 + i * (32 / 9);
     const long = i === 3 || i === 6;
     const len = long ? tentacleLen : SHORT_ARM_LEN[i];
@@ -3429,6 +3494,7 @@ function squid(ctx: CanvasRenderingContext2D, c: Creature, pal: SquidPalette = S
     }
     ctx.globalAlpha = alpha;
   }
+  if (part === 'arms') return;
   ctx.fillStyle = pal.body;
   ctx.beginPath();
   ctx.moveTo(0, -84 - finExtra);

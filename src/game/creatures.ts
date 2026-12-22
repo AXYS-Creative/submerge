@@ -4,6 +4,7 @@ import { MONSTER_SPEED, MONSTER_SURGE, MONSTER_TRAIL, ORCA_CHASE_SPEED, ORCA_LOS
 import { clamp, damp } from '../util';
 import { crawlCrab } from './crawl';
 import { surfaceCourse } from './surfacing';
+import { huntCourse, easeJaws } from './hunting';
 
 export interface Target {
   x: number;
@@ -80,6 +81,7 @@ const VIPER_DRIFT = 25;
 const SPERM_MIDNIGHT = [1000, 1600];
 const SPERM_TWILIGHT = [500, 950];
 const SPERM_DRIFT = 25;
+const SPERM_SPEED = 1.45;
 
 export function updateCreature(c: Creature, dt: number, world: World, target: Target | null) {
   const facing = c.facing;
@@ -169,7 +171,8 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
     steer(c, c.heading * c.speed, rise ? -90 : clamp((depth - c.y) * 0.6, -60, 60) + Math.sin(c.phase * 1.3) * 14, 1.5, dt);
   };
 
-  const course = dead ? null : surfaceCourse(c, dt, world);
+  if (!dead) easeJaws(c, dt);
+  const course = dead ? null : surfaceCourse(c, dt, world) ?? huntCourse(c, dt, world);
   if (course) steer(c, course.vx, course.vy, course.k, dt);
   else switch (dead ? null : c.duo ? 'duo' : c.kind) {
     case 'duo':
@@ -273,7 +276,7 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
           c.depthGoal = (lo + Math.random() * (hi - lo)) * PX_PER_M;
         }
         if (c.depthGoal !== undefined) c.homeY += clamp(c.depthGoal - c.homeY, -SPERM_DRIFT * dt, SPERM_DRIFT * dt);
-        cruise(42, 900, 30, 40, 0.1, 6, 0.12, 0.35);
+        cruise(42 * (c.kind === 'whale' ? SPERM_SPEED : 1), 900, 30, 40, 0.1, 6, 0.12, 0.35);
         c.nextDive -= dt;
         if (c.nextDive <= 0) {
           const bottom = Math.min(c.maxY * 1.1, world.clearFloorAt(c.x, 300) - 300);
@@ -298,7 +301,7 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
             c.nextDive = 45 + Math.random() * 75;
           }
         }
-        steer(c, c.heading * 38, clamp((goal - c.y) * 0.5, -80, 80), 0.5, dt);
+        steer(c, c.heading * 38 * (c.kind === 'whale' ? SPERM_SPEED : 1), clamp((goal - c.y) * 0.5, -80, 80) * (c.kind === 'whale' ? SPERM_SPEED : 1), 0.5, dt);
       }
       break;
     case 'manta':
@@ -530,7 +533,8 @@ function moveCreature(c: Creature, dt: number, world: World, target: Target | nu
   if (Math.abs(c.vx) > 8) c.facing = c.vx > 0 ? 1 : -1;
 
   const speed = Math.hypot(c.vx, c.vy);
-  const goal = speed > 60 ? Math.atan2(c.vy, c.vx) : -Math.PI / 2;
+  const held = c.prey?.stage === 'held' ? c.prey : null;
+  const goal = held ? (held.by.facing === 1 ? 0 : Math.PI) : speed > 60 ? Math.atan2(c.vy, c.vx) : -Math.PI / 2;
   const da = ((goal - c.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-  c.angle += da * damp(4, dt);
+  c.angle += da * damp(held ? 12 : 4, dt);
 }

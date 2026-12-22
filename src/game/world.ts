@@ -319,6 +319,14 @@ export interface Creature {
   surf?: { stage: 'rise' | 'hold' | 'fall'; t: number; top: number; span: number; hold: number; blown: number; puffing?: boolean; rest?: number; out?: boolean[]; cool?: number[] } | null;
   /** The tilt a whale is drawn at while coming up to breathe and for a moment after, eased so it never snaps. */
   pitch?: number;
+  /** A sperm whale after a squid: the chase or the squid in its jaws, and whether the squid will get away. */
+  stalk?: { prey: Creature; stage: 'chase' | 'grab'; t: number; escape: boolean; puff?: number; shed?: boolean; lunging?: boolean; off?: { x: number; y: number } } | null;
+  /** A sperm whale chewing the last of a squid it has eaten: seconds so far, and which squid it was. */
+  chew?: { t: number; kind: 'giant' | 'colossal'; spotted: boolean } | null;
+  /** Seconds until a sperm whale next goes hunting. */
+  huntWait?: number;
+  /** A squid a whale is after: swimming off, jetting away in ink, or held in its jaws. */
+  prey?: { stage: 'flee' | 'jet' | 'held'; t: number; by: Creature } | null;
   /** A sperm whale's chosen cruising depth in px, picked anew after each surfacing. */
   depthGoal?: number;
   /** Seconds until this whale next surfaces. */
@@ -357,6 +365,25 @@ export interface Deco {
   pushV: number;
 }
 
+/** A tentacle a whale has torn off a squid, sinking and fading. */
+export interface SquidPiece {
+  kind: 'giant' | 'colossal';
+  spotted: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  vr: number;
+  len: number;
+  width: number;
+  t: number;
+  /** Clock for the sway, which stops once the piece lies on the floor. */
+  sway: number;
+  rest: boolean;
+  phase: number;
+}
+
 export class World {
   readonly def: ZoneDef;
   readonly width: number;
@@ -365,7 +392,15 @@ export class World {
   /** Set each frame by the game: the clock the waves run on, where the ship floats, and the spray and splashes whales make at the surface. */
   surfaceT = 0;
   shipX = -1e9;
-  surfFx: { kind: 'blow' | 'spray' | 'splash'; x: number; y: number; size: number }[] = [];
+  surfFx: { kind: 'blow' | 'spray' | 'splash' | 'ink' | 'bite'; x: number; y: number; size: number }[] = [];
+  /** Set each frame by the game: whether sperm whales hunt squid (Classic only for now; the catalog always does). */
+  hunting = false;
+  /** Tentacles torn off squid being eaten, sinking away. */
+  pieces: SquidPiece[] = [];
+  /** Squid eaten by sperm whales, each waiting to be replaced out of sight. */
+  eaten: { kind: 'giant' | 'colossal'; wait: number }[] = [];
+  /** Set each frame by the game: the camera's centre and half size, widened to keep spawns out of sight. */
+  sight = { x: 0, y: 0, hw: Infinity, hh: Infinity };
   private readonly layoutWidth: number;
   /** Deepest point of the sea floor and of any tunnel or cavern. */
   readonly maxFloor: number;
@@ -1537,6 +1572,7 @@ export class World {
       shops.forEach((text, i) => this.labels.push({ x: k.x, y: 34 + 18 * (i + 1), text, note: true }));
     }
     for (const p of CATALOG.perches) this.labels.push({ x: p.x, y: 120, text: p.label });
+    this.spawnStage();
     for (const col of CATALOG.columns) this.headers.push({ x: col.x, y: col.y, text: col.label, sub: col.zones, found: foundIn(col.kinds), harmful: col.kinds.some((k) => CREATURES[k].harmful) });
     for (const e of CATALOG.creatures) {
       const y = e.y;
@@ -1646,8 +1682,36 @@ export class World {
     return Math.abs(this.floorAt(x + half) - this.floorAt(x - half)) < half * 2 * steep && !this.atMouth(x - edge, this.floorAt(x - edge)) && !this.atMouth(x + edge, this.floorAt(x + edge));
   }
 
+  /** TEMPORARY: the catalog's loop of a sperm whale hunting squid, which `tickStage` in `hunting.ts` keeps supplied with prey. */
+  private spawnStage() {
+    const { x0, x1, whaleY } = CATALOG.stage;
+    const x = (x0 + x1) / 2;
+    this.labels.push({ x, y: 60, text: 'Sperm whale hunting (test loop)' });
+    this.addStageCreature('whale', x, whaleY).range = [x0 + 400, x1 - 400];
+  }
+
+  /** A free-roaming animal on the catalog's hunting stage. */
+  addStageCreature(kind: 'whale' | 'giant' | 'colossal', x: number, y: number) {
+    const c: Creature = {
+      kind, x, y, vx: 0, vy: 0, facing: 1, heading: 1, angle: -Math.PI / 2, homeY: y, minY: 0, maxY: 1e9, speed: 55, state: 'idle', dying: 0, timer: 0,
+      phase: Math.random() * 10, tint: Math.random(), nextDive: 60, plan: null, free: true,
+    };
+    this.creatures.push(c);
+    return c;
+  }
+
+  /** Puts back an eaten squid at a random spot outside the camera's view; false if none was found. */
+  replaceSquid(kind: 'giant' | 'colossal') {
+    const spec = this.def.creatures.find((s) => s.kind === kind);
+    if (!spec) return true;
+    const before = this.creatures.length;
+    const { x, y, hw, hh } = this.sight;
+    this.spawn(spec, undefined, (sx, sy) => Math.abs(sx - x) > hw + 200 || Math.abs(sy - y) > hh + 200);
+    return this.creatures.length > before;
+  }
+
   /** `beside` puts the animal 25 to 70 m to one side of that x instead of anywhere in the zone. */
-  private spawn(spec: CreatureSpawn, beside?: number) {
+  private spawn(spec: CreatureSpawn, beside?: number, avoid?: (x: number, y: number) => boolean) {
     const r = this.rng;
     // spider crabs look longer: little of the Abyssal Plains is shallow enough for them
     const limit = spec.kind === 'spidercrab' ? 200 : 30;
@@ -1664,12 +1728,14 @@ export class World {
       if (walker && !this.crabGround(x, spec.maxDepth, walker)) continue;
       const y = crab ? this.floorAt(x) - 20 : spec.kind === 'stingray' ? this.floorAt(x) - 50 : rand(r, minY, maxY);
       if (this.iceHit(x, y, 300, 160, 160)) continue;
+      if (avoid && !avoid(x, y)) continue;
       const reef = isReefFish(spec.kind);
       const n = spec.group ? Math.floor(rand(r, spec.group[0], spec.group[1] + 1)) : reef ? 5 + Math.floor(r() * 3) : spec.kind === 'fish' ? 4 + Math.floor(r() * 4) : 1;
       // a school wears one shade, in mixed sizes
       const shades = reef ? SHADE_COUNT[spec.kind as 'bluetang' | 'clownfish'] : 1;
       const shade = reef ? Math.floor(r() * shades) : 0;
-      const patrol = reef ? { x, range: rand(r, 350, 700), rate: rand(r, 0.07, 0.1), p: r() * Math.PI * 2, t: 0 } : null;
+      const patrolRange = reef ? rand(r, 350, 700) : 0;
+      const patrol = reef ? { x, range: patrolRange, rate: rand(r, 75, 110) / patrolRange, p: r() * Math.PI * 2, t: 0 } : null;
       const tint = r();
       const [spreadX, spreadY] = spec.kind === 'silverfish' ? [90, 45] : [260, 130];
       const facing = r() < 0.5 ? 1 : -1;

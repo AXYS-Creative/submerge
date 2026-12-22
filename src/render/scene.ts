@@ -10,6 +10,7 @@ import { CATALOG } from '../data/catalog';
 import { drawKeeper } from '../art/keepers';
 import { buoyLabel, routesFrom, PORTALS } from '../data/routes';
 import { ULYSSES_DOME, ULYSSES_LIGHT_RGB, ULYSSES_GLOW_X, ULYSSES_GLOW_R, drawUlyssesLamps, drawUlyssesCage, clipOutUlyssesFront } from '../art/ulysses';
+import { drawDrops } from './wetSub';
 import { batteryLights, crumplePiece, drawSub, setSubShine, drawBumperPiece, pieceScale, drawWeight, glassGlow, drawGlassCracks, runningLights, sternStretch, anchorFor, lampFor, rearLampFor, challengerBoomTips, challengerViewport, CAPSULE_SIDE_VIEWPORT, COCKPIT, REAR_LAMP } from '../art/sub';
 import { drawIslandGulls } from '../art/gulls';
 import { noseTip, propWake, SHIP_PROP_WAKE } from '../art/sub';
@@ -19,15 +20,15 @@ import { ULYSSES_SCALE } from '../art/ulysses';
 import { TRITON_DOME } from '../art/triton';
 import { drawVessel, drawIceChunk, drawVesselCrust } from '../art/vessel';
 import { drawClawArm, drawClawHead, drawHook } from '../art/claw';
-import { drawShip, drawIsland, dockPoles, drawCloud, cloudShape, drawBuoy, drawPortal, drawPortalStone, drawWreck, drawDeco, drawFormation, CRANE_TIP, SHIP_LAMPS } from '../art/scenery';
+import { drawShip, setShipLight, drawIsland, dockPoles, drawCloud, cloudShape, drawBuoy, drawPortal, drawPortalStone, drawWreck, drawDeco, drawFormation, CRANE_TIP, SHIP_LAMPS } from '../art/scenery';
 import { drawRig, drawRigGlow, RIG_LAMPS, RIG_REACH, RIG_RISER } from '../art/rig';
 import { BACKGROUND_KINDS, CREATURE_EXTENT, anglerRelSize } from '../data/creatures';
-import { drawCreature, drawLureBulb, anglerLure, lureGlow, leviathanGlows, drawLeviathanGlows } from '../art/creatures';
+import { drawCreature, drawSquidPiece, drawChew, drawLureBulb, anglerLure, lureGlow, leviathanGlows, drawLeviathanGlows } from '../art/creatures';
 import { drawItem, drawSparkle, drawStink } from '../art/items';
 import { drawRainFall, drawRainRipples, drawSnowFall } from './weather';
 import { drawLandPenguins, drawPolarSky, drawPolarUnder, drawPolarFloes, drawPolarGiant, clipToGiant, drawShelf, drawShelfFar, clipOutsideShelf, drawShelfSplash, drawShelfPenguins, drawPenguinPerch } from '../art/polar';
 import { waveY, swellY, chopAt, setSea, mixColor, lerp, clamp, wrapBubble } from '../util';
-import { BACK_LAYERS, type AirPocket } from '../game/world';
+import { BACK_LAYERS, type AirPocket, type Creature } from '../game/world';
 import { daylight, moonPhase } from './daylight';
 import { drawStars, drawShootingStar, drawAirplane, drawMoon, MOON_RADIUS } from './nightSky';
 import { lightCover, type Light } from './lighting';
@@ -610,7 +611,7 @@ export function renderScene(g: Game) {
 
   setSea(def.chop);
   const space = !!def.space;
-  const { night, warm, sunAngle } = space ? { night: 0, warm: 0, sunAngle: 0 } : daylight(intro ? INTRO_DAY : g.day);
+  const { night, warm, sunAngle, moonAngle } = space ? { night: 0, warm: 0, sunAngle: 0, moonAngle: 0 } : daylight(intro ? INTRO_DAY : g.day);
   const rain = space || intro ? 0 : g.rain;
   const phase = moonPhase(g.days, g.day);
   const moonlight = 0.35 + 0.65 * ((1 - Math.cos(phase * Math.PI * 2)) / 2);
@@ -647,7 +648,7 @@ export function renderScene(g: Game) {
     const skyH = SKY_HEIGHT * (steadySky ? 1 : view.zoom);
 
     const body = (angle: number) => ({ x: skyW * (0.5 - 0.42 * Math.cos(angle)), y: 10 - 0.75 * skyH * Math.sin(angle) });
-    const moon = !space && night > 0 && Math.sin(sunAngle + Math.PI) > -0.25 ? body(sunAngle + Math.PI) : null;
+    const moon = !space && night > 0 && Math.sin(moonAngle) > -0.25 ? body(moonAngle) : null;
     if (night > 0 || space) {
       const stars = { ctx, w: skyW, h: SKY_HEIGHT, top: oy / k0, t, alpha: space ? 1 : night * clear };
       drawStars(stars, moon && { ...moon, r: MOON_RADIUS + 3 }, space);
@@ -760,7 +761,7 @@ export function renderScene(g: Game) {
     ctx.clip();
     const sources = [
       { shaft: 0.0625 * (1 - night), tint: '255,255,255', angle: sunAngle, phase: 0 },
-      { shaft: 0.044 * night * moonlight, tint: '200,215,255', angle: sunAngle + Math.PI, phase: 2 },
+      { shaft: 0.044 * night * moonlight, tint: '200,215,255', angle: moonAngle, phase: 2 },
     ];
     for (const src of sources) {
       const up = clamp(Math.sin(src.angle) / Math.sin(RAY_FADE_ANGLE), 0, 1);
@@ -1029,11 +1030,16 @@ export function renderScene(g: Game) {
     ctx.fill();
     ctx.restore();
   }
+  for (const p of world.pieces) if (inView(p.x, 200)) drawSquidPiece(ctx, p);
   // jellyfish go last so their glow never shines through a bigger animal drawn over them
   const isJelly = (c: { kind: string }) => c.kind === 'jelly' || c.kind === 'moonjelly';
   for (const c of [...world.creatures].sort((a, b) => Number(isJelly(a)) - Number(isJelly(b)))) {
-    if (!inView(c.x, CREATURE_EXTENT[c.kind]) || BACKGROUND_KINDS.includes(c.kind) || (c.crawl && !world.caveShown(c.x, c.y))) continue;
+    if (!inView(c.x, CREATURE_EXTENT[c.kind]) || BACKGROUND_KINDS.includes(c.kind) || (c.crawl && !world.caveShown(c.x, c.y)) || c.prey?.stage === 'held') continue;
+    const held = c.stalk?.stage === 'grab' ? c.stalk.prey : null;
+    if (held) drawCreature(ctx, held, 'body');
+    if (c.chew) drawChew(ctx, c);
     drawCreature(ctx, c, g.swallow && c.kind === 'leviathan' ? 'back' : 'all');
+    if (held) drawCreature(ctx, held, 'arms');
     if (c.kind === 'angler') {
       const l = anglerLure(c);
       drawLureBulb(ctx, l.x, l.y, lureGlow(c));
@@ -1158,6 +1164,12 @@ export function renderScene(g: Game) {
     ctx.scale(g.ship.facing, 1);
     ctx.rotate(lean);
     { const w = SHIP_PROP_WAKE(g.up.propeller); drawBoostSwirl(ctx, t, g.boost, w.x, w.h, 1, w.y); }
+    {
+      const la = Math.sin(sunAngle) > 0 ? sunAngle : moonAngle;
+      const lx = -Math.cos(la) * g.ship.facing;
+      const ly = -Math.sin(la);
+      setShipLight(space ? 0 : clamp(Math.sin(la) * 4, 0, 1) * (la === sunAngle ? 1 : 0.5) * clear, Math.atan2(lx * Math.sin(-lean) + ly * Math.cos(-lean), lx * Math.cos(-lean) - ly * Math.sin(-lean)));
+    }
     drawShip(ctx, t, g.ship.facing, lampNight, Math.min(g.owned.plating, g.owned.oxygen), g.owned.oxygen, g.treasureAlert, g.shipProp, g.up.propeller, g.save.skin, !!def.polar, g.up.sonar, g.shipLampPower);
     ctx.restore();
     g.mast.x = ((g.ship.x + g.ship.facing * 8) * k + ox) / view.dpr;
@@ -1233,14 +1245,27 @@ export function renderScene(g: Game) {
       const upright = clamp((Math.abs(s.vy) / (sp || 1) - 0.85) / 0.12, 0, 1) * kv;
       drawBoostSwirl(ctx, t, g.subSwirl * upright, noseTip(g.save.skin), w.h, k, 0, turn - Math.PI, 0, 1);
     }
-    const lightA = Math.sin(sunAngle) > 0 ? sunAngle : sunAngle + Math.PI;
+    const lightA = Math.sin(sunAngle) > 0 ? sunAngle : moonAngle;
     const lightK = space ? 0 : clamp(Math.sin(lightA) * 4, 0, 1) * (lightA === sunAngle ? 1 : 0.5) * clear;
     const lx = -Math.cos(lightA) * s.facing;
     const ly = -Math.sin(lightA);
     const tl = g.mode === 'docked' ? 0 : s.tilt;
     setSubShine((g.mode === 'docked' ? 1 : clamp(1 - (s.y + 10) / 40, 0, 1)) * lightK, Math.atan2(lx * Math.sin(-tl) + ly * Math.cos(-tl), lx * Math.cos(-tl) - ly * Math.sin(-tl)));
-    drawSub(ctx, g.up, t, g.isShark ? g.sharkPhase : s.prop, g.warning, g.weightsOn, crush, { candles: g.candlesLeft, rack: g.gear.candles > 0, scrubbers: g.gear.scrubbers, electrolysis: g.gear.electrolysis, radio: g.gear.radio }, s.facing, g.save.skin, g.subPose, g.mode === 'docked', g.boomOut, g.hatch, g.sub.hull);
+    const paintSub = (c: CanvasRenderingContext2D) => drawSub(c, g.up, t, g.isShark ? g.sharkPhase : s.prop, g.warning, g.weightsOn, crush, { candles: g.candlesLeft, rack: g.gear.candles > 0, scrubbers: g.gear.scrubbers, electrolysis: g.gear.electrolysis, radio: g.gear.radio }, s.facing, g.save.skin, g.subPose, g.mode === 'docked', g.boomOut, g.hatch, g.sub.hull);
+    if (g.wet.active && !im) {
+      const c = Math.cos(s.tilt);
+      const sn = Math.sin(s.tilt);
+      const water = g.mode === 'docked' ? null : { nx: sn, ny: c, c: waveY(s.x, t) - subY };
+      g.wet.render(ctx, g.save.skin, `${g.up.plating}${g.up.cargo}`, water, paintSub);
+    }
+    else paintSub(ctx);
     if (g.crack !== null) drawGlassCracks(ctx, Math.min(1, g.crack / CRACK_TIME), g.save.skin);
+    ctx.restore();
+  }
+  if (g.wet.drops.length || g.wet.ripples.length) {
+    ctx.save();
+    ctx.translate(0, g.surfaceBob);
+    drawDrops(ctx, g.wet);
     ctx.restore();
   }
   const aboard = g.clingers.onHull;
@@ -1327,9 +1352,19 @@ export function renderScene(g: Game) {
   if (g.dust.length) {
     ctx.fillStyle = mixColor(def.ground[0], '#C8CDD8', 0.45);
     for (const d of g.dust) {
+      if (d.ink) continue;
       ctx.globalAlpha = 0.7 * (d.life / d.max);
       ctx.beginPath();
       ctx.arc(d.x, d.y, d.r * (0.6 + 0.4 * (d.life / d.max)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#14101F';
+    for (const d of g.dust) {
+      if (!d.ink) continue;
+      const f = d.life / d.max;
+      ctx.globalAlpha = 0.75 * Math.min(1, f * 2);
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r * (2 - f), 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -1522,7 +1557,7 @@ export function renderScene(g: Game) {
   }
   const lc = Math.cos(lean);
   const ls = Math.sin(lean);
-  const beamPower = lampNight * g.shipLampPower;
+  const beamPower = g.shipLampPower;
   const shipBeams = beamPower > 0.05
     ? SHIP_LAMPS.map((l) => {
         const lx = l.x + l.dir * 2;
@@ -1940,7 +1975,7 @@ export function renderScene(g: Game) {
     ctx.textAlign = 'left';
   }
   drawArrivalHint(g, k, ox, oy);
-  if (g.speech.length && (diving || g.mode === 'docked')) {
+  if (g.speech.length && !g.intro && (diving || g.mode === 'docked')) {
     const u = view.ui * view.dpr;
     ctx.font = `500 ${14 * u}px Fredoka, Nunito, sans-serif`;
     ctx.textAlign = 'center';
@@ -2289,3 +2324,4 @@ function drawRich(ctx: CanvasRenderingContext2D, text: string, cx: number, cy: n
   ctx.textAlign = 'center';
   ctx.textBaseline = baseline;
 }
+

@@ -1,6 +1,6 @@
 import type { Loadout } from '../data/upgrades';
 import type { SkinId } from '../data/skins';
-import { rrect } from '../util';
+import { rrect, clamp } from '../util';
 import { drawCameraShark, drawSharkTankBack, drawSharkTankFront, SHARK_EYE, SHARK_LAMP, SHARK_REST_Y, SHARK_SIZE, TANK_HOOK } from './hammerhead';
 import { drawLostSubSkin, LOST_PORTHOLE } from './lostSub';
 import { drawTritonBody, drawTritonDome, TRITON_DOME, TRITON_HOOK, TRITON_LAMP } from './triton';
@@ -288,6 +288,12 @@ function rimShine(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
   ctx.stroke();
 }
 
+/** While on, drawSub draws only its glass, so the wet effect can find where the windows are. */
+let glassPass = false;
+export const setGlassPass = (on: boolean) => {
+  glassPass = on;
+};
+
 export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, prop: number, alarm = false, weights = false, crush = 0, gear?: AirGear, facing = 1, skin: SkinId = 'standard', pose = 1, lying = false, boom = 1, hatch = 0, shields = up.hull) {
   const recolor = RECOLORS[skin];
   const p = recolor?.plating ?? PLATING[up.plating];
@@ -304,6 +310,7 @@ export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, p
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   const part = (id: PieceId, draw: () => void) => {
+    if (glassPass && id !== 'glass') return;
     ctx.save();
     crumplePiece(ctx, id, crush);
     draw();
@@ -405,6 +412,11 @@ export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, p
   part('glass', () => {
     if (capsule) {
       drawCapsuleDome(ctx, p);
+      if (glassPass) {
+        capsuleSideWindow(ctx, 11, 5.5);
+        ctx.fillStyle = '#fff';
+        ctx.fill();
+      }
       return;
     }
     porthole(ctx, 0, 0, 12, p.band);
@@ -412,14 +424,7 @@ export function drawSub(ctx: CanvasRenderingContext2D, up: Loadout, t: number, p
   });
 
   part('hull', () => {
-    if (!capsule && subShine > 0) {
-      ctx.strokeStyle = `rgba(255,255,255,${0.6 * subShine})`;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(-46 - E, -12);
-      ctx.quadraticCurveTo(-42 - E, -18, -34 - E, -18);
-      ctx.stroke();
-    }
+    if (!capsule && subShine > 0) drawSternShine(ctx, E);
     runningLights(ctx, t, alarm, E, !capsule);
   });
   part('bumpers', () => drawBumpers(ctx, skin, Math.min(up.hull, shields), E));
@@ -801,6 +806,32 @@ function porthole(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
   rimShine(ctx, x, y, r - 6, Math.PI * 0.4, 2, 0.8);
 }
 
+/** The streak on the stern's top corner: widest when the light is behind the sub, a dot at the top when overhead, a dot lower down as it sets behind, and gone when it is ahead. */
+function drawSternShine(ctx: CanvasRenderingContext2D, stretch: number) {
+  const u = Math.cos(subLight);
+  const elev = Math.atan2(-Math.sin(subLight), Math.abs(u));
+  const fade = u > 0 ? clamp(1 - u * 4, 0, 1) : clamp((elev + 0.15) / 0.3, 0, 1);
+  if (fade <= 0) return;
+  const e = clamp(elev, 0, Math.PI / 2);
+  const mid = e / (Math.PI / 2);
+  const span = Math.max(0.12 + 0.88 * Math.sin(2 * e), 0.1);
+  const t0 = clamp(mid - span / 2, 0, 0.9);
+  const t1 = clamp(mid + span / 2, t0 + 0.1, 1);
+  const x0 = -46 - stretch, y0 = -12, cx = -42 - stretch, cy = -18, x1 = -34 - stretch, y1 = -18;
+  const at = (t: number) => [(1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1, (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy + t * t * y1];
+  ctx.strokeStyle = `rgba(255,255,255,${0.6 * subShine * fade})`;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i <= 8; i++) {
+    const [x, y] = at(t0 + ((t1 - t0) * i) / 8);
+    if (i) ctx.lineTo(x, y);
+    else ctx.moveTo(x, y);
+  }
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+}
+
 function drawNoseGlass(ctx: CanvasRenderingContext2D, p: Plating, stretch: number) {
   ctx.save();
   rrect(ctx, -56 - stretch, -22, 112 + stretch, 44, 22);
@@ -816,11 +847,22 @@ function drawNoseGlass(ctx: CanvasRenderingContext2D, p: Plating, stretch: numbe
   ctx.strokeStyle = p.band;
   ctx.lineWidth = 4;
   ctx.stroke();
-  ctx.strokeStyle = `rgba(255,255,255,${0.8 * subShine})`;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(34, 0, 14, -1.35, -0.35);
-  ctx.stroke();
+  const u = Math.cos(subLight);
+  const elev = Math.atan2(-Math.sin(subLight), Math.abs(u));
+  const ahead = u > 0;
+  const fade = ahead ? clamp((elev + 0.2) / 0.2, 0, 1) : clamp(elev / 0.5, 0, 1);
+  const e = clamp(elev, 0, Math.PI / 2);
+  const span = 0.12 + 0.88 * Math.sin(2 * e);
+  const mid = ahead ? -e : -Math.PI / 2;
+  if (fade > 0 && subShine > 0) {
+    ctx.strokeStyle = `rgba(255,255,255,${0.8 * subShine * fade})`;
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    const a0 = Math.max(mid - span / 2, -1.3);
+    ctx.arc(34, 0, 14, a0, Math.max(mid + span / 2, a0 + 0.12));
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -906,12 +948,20 @@ function drawTower(ctx: CanvasRenderingContext2D, p: Plating) {
   ctx.lineTo(6, -20);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = `rgba(255,255,255,${0.7 * subShine})`;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(-12, -32);
-  ctx.lineTo(-2, -32);
-  ctx.stroke();
+  const up = -Math.sin(subLight);
+  const fade = clamp((up + 0.15) / 0.3, 0, 1);
+  if (subShine > 0 && fade > 0) {
+    const half = 5 * clamp(up, 0, 1);
+    const mid = -7 + 4 * Math.cos(subLight);
+    ctx.strokeStyle = `rgba(255,255,255,${0.7 * subShine * fade})`;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(mid - half, -32);
+    ctx.lineTo(mid + half, -32);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+  }
   ctx.strokeStyle = p.cabin;
   ctx.lineWidth = 4;
   ctx.beginPath();

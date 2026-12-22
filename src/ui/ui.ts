@@ -2592,7 +2592,7 @@ export class UI {
               )
               .join(" ")}</span></div>
             ${this.touchDetected ? `<div class="sound-row switch-row"><span>Touch controls</span><button class="dim-switch${this.touchHidden ? "" : " on"}" id="touch-controls" type="button" role="switch" aria-checked="${!this.touchHidden}" aria-label="Touch controls"><span class="dim-knob"></span></button></div>` : ""}
-            <div class="sound-row switch-row"><span>Show music player</span><button class="dim-switch${this.musicPlayer ? " on" : ""}" id="music-player" type="button" role="switch" aria-checked="${this.musicPlayer}" aria-label="Show music player"><span class="dim-knob"></span></button></div>
+            <div class="sound-row switch-row"><span>Show sub music player</span><button class="dim-switch${this.musicPlayer ? " on" : ""}" id="music-player" type="button" role="switch" aria-checked="${this.musicPlayer}" aria-label="Show sub music player"><span class="dim-knob"></span></button></div>
             <div class="sound-row switch-row"><span>Show skins shortcut</span><button class="dim-switch${this.skinsShortcut ? " on" : ""}" id="skins-shortcut" type="button" role="switch" aria-checked="${this.skinsShortcut}" aria-label="Show skins shortcut"><span class="dim-knob"></span></button></div>
             <p class="muted">The top slider resizes everything at once. The others resize one part each.</p>
             <button class="btn small ghost" id="ui-scale-reset" type="button">Reset to default</button>
