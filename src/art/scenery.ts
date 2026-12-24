@@ -8,6 +8,7 @@ import { drawBones, type BoneKind } from './bones';
 import { drawLostSub, LOST_WRECK_SCALE } from './lostSub';
 import { CRANE_TIP, SHIP_LAMPS } from './shipMounts';
 import { drawIronShip } from './ironShip';
+import { drawPalm, PALM_VARIANTS } from './palms';
 
 export type DecoKind = 'kelp' | 'giantkelp' | 'coral' | 'rock' | 'stone' | 'starfish' | 'plank' | 'barrel' | 'lungsub' | 'gem' | 'vent' | BoneKind;
 
@@ -577,14 +578,15 @@ export function drawIsland(ctx: CanvasRenderingContext2D, t: number, name: strin
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
   const gy = (x: number) => sandY(x / width) + 3;
+  const pv = (n: number) => (h + n) % PALM_VARIANTS;
   if (spread) {
-    palm(ctx, -150 - spread - 20, gy(-150 - spread - 20), -0.7, t, d, h % 3);
-    palm(ctx, -150 - spread + 20, gy(-150 - spread + 20), 1, t + 2, d, (h + 2) % 3);
-    palm(ctx, 180 + spread - 20, gy(180 + spread - 20), -0.8, t + 1, d, (h + 1 + ((h >>> 3) % 2)) % 3);
-    palm(ctx, 180 + spread + 18, gy(180 + spread + 18), 0.9, t + 3, d, (h >>> 2) % 3);
+    drawPalm(ctx, -150 - spread - 20, gy(-150 - spread - 20), -0.7, t, d, pv(0));
+    drawPalm(ctx, -150 - spread + 20, gy(-150 - spread + 20), 1, t + 2, d, pv(3));
+    drawPalm(ctx, 180 + spread - 20, gy(180 + spread - 20), -0.8, t + 1, d, pv(5));
+    drawPalm(ctx, 180 + spread + 18, gy(180 + spread + 18), 0.9, t + 3, d, pv(8));
   } else {
-    palm(ctx, -120, gy(-120), 1, t, d, h % 3);
-    palm(ctx, 150, gy(150), -0.8, t + 1, d, (h + 1 + ((h >>> 3) % 2)) % 3);
+    drawPalm(ctx, -120, gy(-120), 1, t, d, pv(0));
+    drawPalm(ctx, 150, gy(150), -0.8, t + 1, d, pv(4));
   }
 
   const small = width < ISLAND_WIDTH;
@@ -894,172 +896,6 @@ function drawStiltCabin(ctx: CanvasRenderingContext2D, d: (c: string) => string,
   line('#A8662A', 1, 32, -80, 32, -62);
   fill('#F2D04A', fringe);
   fill('#C9A12E', [[-52, -60], [54, -60], [54, -57], [-52, -57]]);
-}
-
-interface PalmStyle {
-  height: number;
-  topDx: number;
-  bendDx: number;
-  base: number;
-  tip: number;
-  fronds: number;
-  len: number;
-  spread: number;
-  droop: number;
-  coconuts: boolean;
-}
-
-const PALMS: PalmStyle[] = [
-  {
-    height: 96,
-    topDx: 14,
-    bendDx: -4,
-    base: 13,
-    tip: 7,
-    fronds: 7,
-    len: 50,
-    spread: 1.9,
-    droop: 0.35,
-    coconuts: false,
-  },
-  {
-    height: 84,
-    topDx: 52,
-    bendDx: 6,
-    base: 12,
-    tip: 6.5,
-    fronds: 6,
-    len: 46,
-    spread: 1.7,
-    droop: 0.2,
-    coconuts: true,
-  },
-  {
-    height: 64,
-    topDx: 5,
-    bendDx: 3,
-    base: 10,
-    tip: 6,
-    fronds: 8,
-    len: 38,
-    spread: 2.1,
-    droop: 0.5,
-    coconuts: false,
-  },
-];
-
-function palmFrond(ctx: CanvasRenderingContext2D, angle: number, len: number, droop: number, dark: string, light: string, vein: string) {
-  const N = 14;
-  const dx = Math.cos(angle);
-  const dy = Math.sin(angle);
-  const bend = droop * len * (0.4 + Math.abs(dx) * 0.6);
-  const mid: [number, number][] = [];
-  const up: [number, number][] = [];
-  const lo: [number, number][] = [];
-  for (let i = 0; i <= N; i++) {
-    const u = i / N;
-    const px = dx * len * u;
-    const py = dy * len * u + bend * u * u;
-    const tx = dx * len;
-    const ty = dy * len + 2 * bend * u;
-    const m = Math.hypot(tx, ty) || 1;
-    const nx = -ty / m;
-    const ny = tx / m;
-    let w = 9 * Math.sin(Math.PI * Math.pow(u, 0.75)) * (1 - 0.25 * u);
-    if (u > 0.4 && i < N) w *= i % 2 ? 1.18 : 0.78;
-    mid.push([px, py]);
-    up.push([px + nx * w, py + ny * w]);
-    lo.push([px - nx * w, py - ny * w]);
-  }
-  const poly = (pts: [number, number][]) => {
-    ctx.beginPath();
-    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-  };
-  const upperIsTop = up[N >> 1][1] < lo[N >> 1][1];
-  const top = upperIsTop ? up : lo;
-  const bottom = upperIsTop ? lo : up;
-  ctx.fillStyle = dark;
-  poly([...top, ...bottom.slice().reverse()]);
-  ctx.fill();
-  ctx.fillStyle = light;
-  poly([...top, ...mid.slice().reverse()]);
-  ctx.fill();
-  ctx.strokeStyle = vein;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  mid.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.stroke();
-}
-
-function palm(ctx: CanvasRenderingContext2D, x: number, y: number, lean: number, t: number, d: (c: string) => string = (c) => c, variant = 0) {
-  const st = PALMS[variant % PALMS.length];
-  const topX = x + lean * st.topDx;
-  const topY = y - st.height;
-  const cx = x + lean * st.bendDx;
-  const cy = y - st.height * 0.55;
-  const at = (k: number): [number, number, number, number] => {
-    const px = (1 - k) * (1 - k) * x + 2 * (1 - k) * k * cx + k * k * topX;
-    const py = (1 - k) * (1 - k) * y + 2 * (1 - k) * k * cy + k * k * topY;
-    const tx = 2 * (1 - k) * (cx - x) + 2 * k * (topX - cx);
-    const ty = 2 * (1 - k) * (cy - y) + 2 * k * (topY - cy);
-    const m = Math.hypot(tx, ty) || 1;
-    return [px, py, -ty / m, tx / m];
-  };
-  const STEPS = 16;
-  const half = (k: number) => (st.base + (st.tip - st.base) * k) / 2;
-  const left: [number, number][] = [];
-  const right: [number, number][] = [];
-  for (let i = 0; i <= STEPS; i++) {
-    const k = i / STEPS;
-    const [px, py, nx, ny] = at(k);
-    left.push([px + nx * half(k), py + ny * half(k)]);
-    right.push([px - nx * half(k), py - ny * half(k)]);
-  }
-  ctx.fillStyle = d('#8F5B2C');
-  ctx.beginPath();
-  [...left, ...right.slice().reverse()].forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
-  ctx.closePath();
-  ctx.fill();
-  const rings = 9;
-  for (let r = 0; r < rings; r++) {
-    const k = 0.04 + (r / rings) * 0.92;
-    const [px, py, nx, ny] = at(k);
-    const h = half(k);
-    ctx.strokeStyle = d('#6E4220');
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(px + nx * h, py + ny * h);
-    ctx.quadraticCurveTo(px + ny * h * 0.5, py - nx * h * 0.5, px - nx * h, py - ny * h);
-    ctx.stroke();
-    ctx.strokeStyle = d('#B07A44');
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(px + nx * h * 0.8, py + ny * h * 0.8 - 4);
-    ctx.lineTo(px + nx * h * 0.2, py + ny * h * 0.2 - 4);
-    ctx.stroke();
-  }
-
-  const n = st.fronds;
-  const sway = Math.sin(t * 1.4) * 0.06;
-  const order = Array.from({ length: n }, (_, i) => i).sort((p, q) => Math.abs(q - (n - 1) / 2) - Math.abs(p - (n - 1) / 2));
-  ctx.save();
-  ctx.translate(topX, topY);
-  if (st.coconuts) {
-    ctx.fillStyle = d('#5A3820');
-    for (const [dx, dy] of [[-5, 4], [4, 6], [0, 9]]) {
-      ctx.beginPath();
-      ctx.arc(dx, dy, 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  for (const i of order) {
-    const f = n > 1 ? i / (n - 1) - 0.5 : 0;
-    const a = -Math.PI / 2 + f * 2 * st.spread + sway * (1 + Math.abs(f));
-    const len = st.len * (1 - 0.18 * (1 - Math.abs(f) * 2) + (i % 2 ? 0.06 : -0.04));
-    palmFrond(ctx, a, len, st.droop, d(i % 2 ? '#4E9E4A' : '#5BAE4C'), d(i % 2 ? '#8FC63F' : '#A4D548'), d('#3E7F34'));
-  }
-  ctx.restore();
 }
 
 interface CloudShape {

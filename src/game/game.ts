@@ -2890,6 +2890,16 @@ export class Game {
     const host = this.crabHost;
     if (this.crabsCling) this.clingers.grab(this.world, host, this.t, this.gentleCrabs);
     this.clingers.ride(dt, host);
+    if (this.clingers.aboard && !this.save.crabTip && !this.ui.modalOpen) {
+      this.save.crabTip = true;
+      this.persist();
+      const { view, cam } = this;
+      const w = (host.half * 2 + 40) * view.scale;
+      const h = (host.above + host.below + 40) * view.scale;
+      const cx = (host.x - cam.x + view.w / 2) * view.scale;
+      const cy = (host.y - cam.y + view.h / 2) * view.scale;
+      this.ui.showCrabTip(new DOMRect(cx - w / 2, cy - h / 2, w, h));
+    }
   }
 
   private tickFallers(dt: number) {
@@ -3035,9 +3045,14 @@ export class Game {
 
   private damage(c: Creature | null): boolean {
     const s = this.sub;
-    const sunk = s.hull <= 0 || !c;
+    const firstShark = !!c && (c.kind === "shark" || c.kind === "hammerhead") && !this.save.sharkTip;
+    const sunk = (s.hull <= 0 || !c) && !firstShark;
+    if (firstShark) {
+      this.save.sharkTip = true;
+      this.persist();
+    }
     if (!sunk) {
-      s.hull--;
+      if (s.hull > 0) s.hull--;
       if (c && s.hull < this.up.hull && hasBumpers(this.save.skin)) {
         this.lostBumpers.push({
           skin: this.save.skin,
@@ -3086,6 +3101,10 @@ export class Game {
       return true;
     }
     this.popup(s.x, s.y - 50, c ? "Ouch!" : "Creeeak!", "#FF8A8E");
+    if (firstShark) {
+      this.ui.showSharkTip(this.maxHull);
+      return false;
+    }
     if (s.hull === 0) this.say("We can't take another hit!", "#FF8A8E");
     return false;
   }

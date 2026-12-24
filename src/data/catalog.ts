@@ -75,7 +75,10 @@ const DEEP_M = 200;
 /** TEMPORARY test stage for sperm whale hunting, in deep open water under the keepers' deck; the terrain starts after it. */
 const STAGE_END = 3000;
 const STAGE_M = 100;
-const TERRAIN_START = 3900;
+const TERRAIN_START = 5400;
+const PALM_START = 3300;
+const PALM_GAP = 200;
+const PALM_NAMES = ['Coconut palm', 'Torn broad-leaf palm', 'Starburst palm', 'Dark feather palm', 'Rounded broad-leaf palm', 'Light feather palm', 'Banana tree', 'Spiky palm', 'Bulbous broad-leaf palm', 'Bulbous fan palm'];
 const TERRAIN_GAP = 200;
 const RAMP = 700;
 /** Depth in px of the first animal in each species column, and the gap between stacked variants. */
@@ -230,8 +233,9 @@ function build() {
     return SHALLOW_M + ((WALK_M - SHALLOW_M) * down + (DEEP_M - WALK_M) * drop) * (1 - up) + (STAGE_M - SHALLOW_M) * stage;
   });
   const keepers = KEEPERS.map((k, i) => ({ ...k, x: KEEPER_START + i * KEEPER_GAP }));
+  const palms = PALM_NAMES.map((label, variant) => ({ x: PALM_START + variant * PALM_GAP, variant, label }));
   const stage = { x0: 300, x1: STAGE_END - 300, whaleY: 450 };
-  return { width, floor, wrecks, terrain, creatures, columns, keepers, perches, stage };
+  return { width, floor, wrecks, terrain, creatures, columns, keepers, palms, perches, stage };
 }
 
 /** The test zone's layout: terrain, wrecks and items on a shallow floor beside the ship, then every animal hanging in open water. */

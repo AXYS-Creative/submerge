@@ -1571,6 +1571,7 @@ export class World {
       this.labels.push({ x: k.x, y: 34, text: k.label });
       shops.forEach((text, i) => this.labels.push({ x: k.x, y: 34 + 18 * (i + 1), text, note: true }));
     }
+    for (const p of CATALOG.palms) this.labels.push({ x: p.x, y: 34, text: p.label });
     for (const p of CATALOG.perches) this.labels.push({ x: p.x, y: 120, text: p.label });
     this.spawnStage();
     for (const col of CATALOG.columns) this.headers.push({ x: col.x, y: col.y, text: col.label, sub: col.zones, found: foundIn(col.kinds), harmful: col.kinds.some((k) => CREATURES[k].harmful) });

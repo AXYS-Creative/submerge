@@ -600,7 +600,52 @@ export function runTutorial(root: HTMLElement, touch: boolean, onClose: () => vo
   }
   addEventListener("keydown", onKey, true);
 
+  root.style.touchAction = "pan-y";
+  let swipe: { x: number; y: number; id: number } | null = null;
+  let swiped = false;
+  root.addEventListener("pointerdown", (e) => {
+    swipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    swiped = false;
+  });
+  root.addEventListener("pointerup", (e) => {
+    if (!swipe || swipe.id !== e.pointerId) return;
+    const dx = e.clientX - swipe.x;
+    const dy = e.clientY - swipe.y;
+    swipe = null;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    swiped = true;
+    if (dx < 0) show(page + 1);
+    else show(page - 1);
+  });
+  root.addEventListener("pointercancel", () => (swipe = null));
+
+  let wheelSum = 0;
+  let wheelLocked = false;
+  let wheelIdle = 0;
+  root.addEventListener(
+    "wheel",
+    (e) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      clearTimeout(wheelIdle);
+      wheelIdle = window.setTimeout(() => {
+        wheelLocked = false;
+        wheelSum = 0;
+      }, 150);
+      if (wheelLocked) return;
+      wheelSum += e.deltaX;
+      if (Math.abs(wheelSum) < 40) return;
+      show(page + (wheelSum > 0 ? 1 : -1));
+      wheelLocked = true;
+    },
+    { passive: false },
+  );
+
   root.addEventListener("click", (e) => {
+    if (swiped) {
+      swiped = false;
+      return;
+    }
     const el = e.target as HTMLElement;
     if (el === root) return close();
     const act = el.closest<HTMLElement>("[data-tut]")?.dataset.tut;

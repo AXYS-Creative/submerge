@@ -73,6 +73,10 @@ export class Clingers {
     this.held = [];
   }
 
+  get aboard() {
+    return this.riders.length;
+  }
+
   /** The share of its speed the sub keeps with its current passengers. */
   get pace() {
     const drag = this.riders.reduce((sum, r) => sum + DRAG[r.c.kind]!, 0);

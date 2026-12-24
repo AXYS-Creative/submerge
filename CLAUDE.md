@@ -18,6 +18,10 @@ The route map's background (`src/ui/routeScenery.ts`) is scenery only, in the ma
 
 Clouds cover the parts of the map not yet reached (`FOG` and `CLEARINGS` in `src/ui/routeScenery.ts`; set `FOG` false to show the whole map). The west is always clear, each other zone clears its surroundings once visited, and the icebergs and cold corner are drawn only once Frozen Expanse has been. Zone nodes and routes sit above the clouds. Dev mode clears everything.
 
+## Island palms
+
+Ten plants traced from a flat-art sheet (`src/art/palms.ts`, drawn by `drawPalm` from `drawIsland`): a coconut palm, a torn broad-leaf palm, a starburst palm, a feather palm, a rounded broad-leaf palm, a light feather palm, a banana tree, a spiky yucca-like palm and two bulbous scaly-trunked ones (broad leaves, and fans). Trunks have short alternating bark marks, never rings. Each island picks its plants from its name (`pv` in `drawIsland`), so every island looks the same each visit. The route map's palms (`src/ui/routeScenery.ts`) are separate.
+
 ## Arrival hint
 
 Shop and buoy names show small over the island or buoy. Once the ship is in reach (`dockSpot`) the name grows, rises and bobs with Enter / E keys above it (`drawArrivalHint` in `src/render/scene.ts`), in place of the bottom prompt. Touch screens get the bigger name without keys and keep the bottom prompt. Portals are unchanged.
@@ -222,7 +226,7 @@ Midnight Trench (`fishFriends` in `src/data/zones.ts`) has one blue tang and one
 
 ## Catalog zone
 
-The last zone, Catalog, is a test zone reached with the zone stepper in the test panel (hidden from the route map). It is always daytime with no creature movement, the dive camera is zoomed out (`baseZoom` 0.7) and the docked one a little (`dockZoom` 0.75). The eight shop owners stand on a deck above the water where the ship arrives, each tagged with their shops and zone numbers (`src/art/keepers.ts`, which also gives the shop screen its SVG). Column headings sit just above the animals, a column with a tall one raising its own heading. Next to the ship it lays out every plant, rock, bone, item and wreck on a shallow floor, then every animal in open water, each with a name tag. The layout is in `src/data/catalog.ts`; new creatures, items and scenery kinds should be added there so they show up.
+The last zone, Catalog, is a test zone reached with the zone stepper in the test panel (hidden from the route map). It is always daytime with no creature movement, the dive camera is zoomed out (`baseZoom` 0.7) and the docked one a little (`dockZoom` 0.75). The eight shop owners stand on a deck above the water where the ship arrives, each tagged with their shops and zone numbers (`src/art/keepers.ts`, which also gives the shop screen its SVG). The ten island palms stand in a row on their own deck after the stage (`palms` in `src/data/catalog.ts`), each with a name tag. Column headings sit just above the animals, a column with a tall one raising its own heading. Next to the ship it lays out every plant, rock, bone, item and wreck on a shallow floor, then every animal in open water, each with a name tag. The layout is in `src/data/catalog.ts`; new creatures, items and scenery kinds should be added there so they show up.
 
 ## Creature catalog
 

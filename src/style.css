@@ -180,10 +180,6 @@ kbd.tap-b {
   transition: opacity 0.4s ease, transform 0.4s ease, visibility 0s;
 }
 
-#ui.no-music-player .zen-player {
-  display: none;
-}
-
 .zen-player.away {
   opacity: 0;
   transform: translateY(10px) scale(0.96);
@@ -1195,6 +1191,7 @@ textarea:focus {
   color: var(--ink);
   font: 800 14px var(--body);
   cursor: pointer;
+  transition: transform 0.15s;
 }
 
 .mode-option b {
@@ -1204,6 +1201,7 @@ textarea:focus {
 .mode-option:hover,
 .mode-option:focus-visible {
   outline: 3px solid var(--coral);
+  transform: scale(1.06);
 }
 
 /* Players */
@@ -1320,6 +1318,7 @@ textarea:focus {
   font: 700 12px var(--body);
   overflow-wrap: anywhere;
   cursor: pointer;
+  transition: transform 0.15s;
 }
 
 .player-card .avatar {
@@ -1347,6 +1346,7 @@ textarea:focus {
 .player-card:hover,
 .player-card:focus-visible {
   outline: 3px solid var(--coral);
+  transform: scale(1.06);
 }
 
 .player-form {
@@ -2622,7 +2622,9 @@ textarea:focus {
 
 @media (prefers-reduced-motion: reduce) {
   .route-svg .wave,
-  .route-svg .cloud {
+  .route-svg .cloud,
+  .route-svg .pin .ship,
+  .route-svg .node.target .tip {
     animation: none;
   }
 }
@@ -2641,18 +2643,43 @@ textarea:focus {
   stroke-linejoin: round;
 }
 
-.route-svg .pin rect,
-.route-svg .pin path {
+.route-svg .pin .ship {
+  animation: route-ship 3.4s ease-in-out infinite alternate;
+}
+
+@keyframes route-ship {
+  from {
+    transform: translateX(-2px);
+  }
+  to {
+    transform: translateX(2px);
+  }
+}
+
+.route-svg .tip {
   fill: var(--sea);
   paint-order: stroke;
   stroke: #fff;
   stroke-width: 2px;
+  stroke-linejoin: round;
 }
 
-.route-svg .pin text {
-  fill: #fff;
-  font-size: 8px;
-  font-weight: 700;
+.route-svg .tip {
+  display: none;
+}
+
+.route-svg .node.target .tip {
+  display: block;
+  animation: route-tip 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes route-tip {
+  from {
+    transform: translateY(-3px);
+  }
+  to {
+    transform: translateY(2px);
+  }
 }
 
 .route-svg .port {
@@ -3018,12 +3045,34 @@ textarea:focus {
 }
 
 #ui .hud .panel.zen-player {
-  transition: opacity 0.4s ease 0.2s, transform 0.4s ease 0.2s, visibility 0s;
+  transition: opacity 0.4s ease 0.2s, transform 0.4s ease 0.2s, visibility 0s, display 0.3s allow-discrete;
 }
 
 #ui .hud .panel.zen-player.away {
-  transition: opacity 0.4s ease, transform 0.4s ease, visibility 0s 0.4s;
+  transition: opacity 0.4s ease, transform 0.4s ease, visibility 0s 0.4s, display 0.3s allow-discrete;
   pointer-events: none;
+}
+
+#ui.no-music-player .hud .panel.zen-player {
+  display: none;
+  opacity: 0;
+  transform: translateY(-10px) scale(0.96);
+  transition: opacity 0.3s ease, transform 0.3s ease, display 0.3s allow-discrete;
+}
+
+@starting-style {
+  #ui:not(.no-music-player) .hud .panel.zen-player:not(.away) {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ui .hud .panel.zen-player,
+  #ui .hud .panel.zen-player.away,
+  #ui.no-music-player .hud .panel.zen-player {
+    transition: none;
+  }
 }
 
 #ui .depth-meter {
@@ -4345,6 +4394,11 @@ body.is-touch .card.menu .skin-row {
   animation: tip-fade 0.5s ease both;
 }
 
+.tip-spot.moves {
+  transition: left 0.7s cubic-bezier(0.22, 1, 0.36, 1), top 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.7s cubic-bezier(0.22, 1, 0.36, 1), height 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .tip-card {
   animation: tip-card-in 0.45s ease 0.45s both;
   position: absolute;
@@ -4354,6 +4408,20 @@ body.is-touch .card.menu .skin-row {
 
 .tip-card h2 {
   font-size: 20px;
+}
+
+.tip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tip-head canvas {
+  flex: none;
+  width: 96px;
+  height: 64px;
+  margin: -8px 0;
 }
 
 .tip-icon {
@@ -4376,6 +4444,50 @@ body.is-touch .card.menu .skin-row {
 
 .tip-icon.bolt {
   fill: var(--sun-dark);
+}
+
+.tip-icon.hull {
+  fill: var(--coral);
+}
+
+.tip-shields {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.tip-shields span {
+  width: 30px;
+  height: 30px;
+  fill: var(--coral);
+}
+
+.tip-shields svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tip-pop .shield,
+.tip-shields span {
+  animation: shield-pop 1.8s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 0.25s);
+}
+
+.tip-pop .shield:nth-child(2) { --i: 1; }
+.tip-pop .shield:nth-child(3) { --i: 2; }
+
+@keyframes shield-pop {
+  0%, 35%, 100% { transform: scale(1); }
+  15% { transform: scale(1.5); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tip-pop .shield,
+  .tip-shields span {
+    animation: none;
+  }
 }
 
 .tip-card p {

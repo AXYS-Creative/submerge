@@ -20,6 +20,7 @@ import { ULYSSES_SCALE } from '../art/ulysses';
 import { TRITON_DOME } from '../art/triton';
 import { drawVessel, drawIceChunk, drawVesselCrust } from '../art/vessel';
 import { drawClawArm, drawClawHead, drawHook } from '../art/claw';
+import { drawPalm } from '../art/palms';
 import { drawShip, setShipLight, drawIsland, dockPoles, drawCloud, cloudShape, drawBuoy, drawPortal, drawPortalStone, drawWreck, drawDeco, drawFormation, CRANE_TIP, SHIP_LAMPS } from '../art/scenery';
 import { drawRig, drawRigGlow, RIG_LAMPS, RIG_REACH, RIG_RISER } from '../art/rig';
 import { BACKGROUND_KINDS, CREATURE_EXTENT, anglerRelSize } from '../data/creatures';
@@ -1061,6 +1062,13 @@ export function renderScene(g: Game) {
       ctx.fillStyle = '#B98552';
       ctx.fillRect(k.x - 100, -22, 200, 12);
       drawKeeper(ctx, k.id, k.x, -22, 300);
+    }
+    if (inView((CATALOG.palms[0].x + CATALOG.palms[9].x) / 2, 1100)) {
+      ctx.fillStyle = '#7A5232';
+      for (const p of CATALOG.palms) for (const dx of [-80, 68]) ctx.fillRect(p.x + dx, -14, 12, 34);
+      ctx.fillStyle = '#B98552';
+      ctx.fillRect(CATALOG.palms[0].x - 100, -22, CATALOG.palms[9].x - CATALOG.palms[0].x + 200, 12);
+      for (const p of CATALOG.palms) drawPalm(ctx, p.x, -20, 1, t, (c) => c, p.variant);
     }
     for (const p of CATALOG.perches) {
       if (!inView(p.x, 160)) continue;

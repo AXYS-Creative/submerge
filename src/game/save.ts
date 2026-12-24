@@ -75,6 +75,10 @@ export interface SaveData {
   trashTip: boolean;
   /** Whether the one-time pause at half oxygen has been shown. */
   airTip: boolean;
+  /** Whether the one-time pause at the first crab to climb aboard has been shown. */
+  crabTip: boolean;
+  /** Whether the one-time pause at the first shark hit, which never sinks the sub, has been shown. */
+  sharkTip: boolean;
   /** Owned gear the player has switched off in settings. */
   gearOff: Partial<Record<GearToggle, true>>;
   /** How many of the carried oxygen candles are switched off in settings. */
@@ -136,6 +140,8 @@ export function newSave(difficulty: Difficulty = 'challenge'): SaveData {
     radio: false,
     trashTip: false,
     airTip: false,
+    crabTip: false,
+    sharkTip: false,
     gearOff: {},
     candlesOff: 0,
     stats: { dives: 0, earned: 0, deepest: 0, deaths: 0 },
@@ -229,6 +235,8 @@ export function sanitize(raw: any): SaveData | null {
     : [0, 2].filter((z) => s.achievements.includes(`trash-${z}`) && s.candles >= z + 1);
   s.radio = raw.radio === true;
   s.trashTip = raw.trashTip === true || Object.values(s.trash).some((l) => l.length > 0);
+  s.sharkTip = raw.sharkTip === true || (raw.sharkTip === undefined && num(raw.stats?.dives, 0, 1e9, 0) > 0);
+  s.crabTip = raw.crabTip === true || (raw.crabTip === undefined && num(raw.stats?.dives, 0, 1e9, 0) > 0);
   s.airTip = raw.airTip === true || (raw.airTip === undefined && num(raw.stats?.dives, 0, 1e9, 0) > 0);
   s.candlesOff = Math.floor(num(raw.candlesOff, 0, GEAR.candles.max, 0));
   for (const id of GEAR_TOGGLES) if (raw.gearOff?.[id] === true) s.gearOff[id] = true;

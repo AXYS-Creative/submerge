@@ -1,3 +1,4 @@
+import { drawShip } from "../art/scenery";
 import { roundBtn, setRound } from "./touchIcons";
 import lockIcon from "../assets/icons/icon-lock.svg?raw";
 import { MOON_PHASES, moonPhase } from "../render/daylight";
@@ -456,7 +457,7 @@ export class UI {
       );
       if (el && !(el as HTMLButtonElement).disabled && !el.closest("#debug-up"))
         this.game.audio.play("menuTick");
-    });
+    }, true);
     new ResizeObserver(() => {
       this.trackHeight = $(this.root, "#dm-track").clientHeight;
       this.cache.delete("dm-ppm");
@@ -921,7 +922,7 @@ export class UI {
     const s = g.sub;
     const diving = g.mode === "diving";
     this.updateZen();
-    $(this.root, "#zen-player").classList.toggle("away", !diving);
+    $(this.root, "#zen-player").classList.toggle("away", !diving && this.modalKind !== "menu");
     this.root.classList.toggle("ui-docked", !diving);
     this.root.querySelectorAll(".seg").forEach((seg) => seg.classList.toggle("away", !diving));
 
@@ -1603,19 +1604,64 @@ export class UI {
       `${title("bolt", "Battery")}
         <p>This powers your motor and lights. If it runs out, ${crank} to work the rudders by hand.</p>
         ${note("Return to the ship and dock to recharge.")}`,
+    ], [null, "#hud-air", "#hud-batt"]);
+  }
+
+  showSharkTip(bumpers: number) {
+    const lead = bumpers
+      ? "That was a shark! Luckily, a bumper took the hit."
+      : "That was a shark! With no bumpers, it would have sunk us, but we got away this time.";
+    const title = (text: string) =>
+      `<h2><span class="tip-icon hull">${ICON.hull}</span>${text}</h2>`;
+    const note = (text: string) =>
+      `<p class="tip-note"><span class="info-icon">${infoIcon}</span>${text}</p>`;
+    const row = `<div class="tip-shields" aria-hidden="true">${[0, 1, 2].map((i) => `<span style="--i:${i}">${ICON.hull}</span>`).join("")}</div>`;
+    this.showTip("#hud-hull", [
+      `<h2>Watch out!</h2>
+        <p>${lead} Sharks and other dangerous sea life will knock us around, so keep your distance.</p>
+        ${note("These shields are our bumpers.")}`,
+      `${title("Bumpers")}
+        ${row}
+        <p>Each filled shield is a bumper, and each one absorbs a hit. Once they're all gone, the next hit sinks the sub.</p>
+        ${note("Docking at the ship repairs them.")}`,
+      `${title("Bumper upgrades")}
+        ${row}
+        <p>Island shops sell more bumpers, so you can take more hits before the sub goes down.</p>
+        ${note("Look for Bumpers in the shop list.")}`,
     ]);
+    this.root.querySelector("#hud-hull")?.classList.add("tip-pop");
+  }
+
+  showCrabTip(spot: DOMRect) {
+    const note = (text: string) =>
+      `<p class="tip-note"><span class="info-icon">${infoIcon}</span>${text}</p>`;
+    this.showTip(spot, [
+      `<div class="tip-head"><h2>Crab aboard!</h2><canvas data-kind="crab" width="192" height="128" aria-hidden="true"></canvas></div>
+        <p>A crab has climbed onto the sub. Crabs are harmless, but they weigh us down and slow us a little, and more crabs slow us even more.</p>
+        ${note("Don't worry, they let go and drop off after a while.")}`,
+    ]);
+    this.drawCreatureThumb($(this.modal, ".tip-head canvas"));
   }
 
   /** Pauses, dims the screen around one part of the interface and explains it, one page at a time. */
-  private showTip(selector: string, pages: string[]) {
-    const target = $(this.root, selector);
-    const r = target.getBoundingClientRect();
+  private showTip(at: string | DOMRect, pages: string[], focus: (string | null)[] = []) {
     const host = this.root.getBoundingClientRect();
+    const target = typeof at === "string" ? $(this.root, at) : null;
+    const r = target ? target.getBoundingClientRect() : new DOMRect(host.left + (at as DOMRect).x, host.top + (at as DOMRect).y, (at as DOMRect).width, (at as DOMRect).height);
     const pad = 8;
     const gap = pad + 14;
+    const spotStyle = (el: HTMLElement | null, square: boolean) => {
+      const b = el ? el.getBoundingClientRect() : r;
+      const side = square ? Math.max(b.width, b.height) : 0;
+      const w = (square ? side : b.width) + pad * 2;
+      const h = (square ? side : b.height) + pad * 2;
+      const cx = (b.left + b.right) / 2 - host.left;
+      const cy = (b.top + b.bottom) / 2 - host.top;
+      return { left: `${cx - w / 2}px`, top: `${cy - h / 2}px`, width: `${w}px`, height: `${h}px` };
+    };
     this.open(
       "tip",
-      `<div class="tip-spot" style="left:${r.left - host.left - pad}px;top:${r.top - host.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px"></div>
+      `<div class="tip-spot"></div>
       <div class="card tip-card">
         <div class="tip-pages">${pages.map((page) => `<div class="tip-page">${page}</div>`).join("")}</div>
         <div class="row">
@@ -1626,6 +1672,8 @@ export class UI {
       "tip-overlay",
     );
     const card = $(this.modal, ".tip-card");
+    const spot = $(this.modal, ".tip-spot");
+    Object.assign(spot.style, spotStyle(target, false));
     const onLeft = r.left + r.right < host.left + host.right;
     if (onLeft)
       Object.assign(card.style, {
@@ -1640,7 +1688,7 @@ export class UI {
       card.style[onLeft ? "left" : "right"] = `${beside}px`;
     }
     card.style.top = `${top}px`;
-    target.closest(".panel")?.classList.add("tip-target");
+    target?.closest(".panel")?.classList.add("tip-target");
     let page = 0;
     const next = $(card, "[data-act=next]");
     const show = (i: number) => {
@@ -1650,8 +1698,11 @@ export class UI {
         .querySelectorAll(".tip-tab")
         .forEach((el, n) => el.setAttribute("aria-current", String(n === i)));
       next.textContent = i < pages.length - 1 ? "Next" : "Got it";
+      const focusEl = focus[i] ? $(this.root, focus[i]!).closest<HTMLElement>(".dial-col") : null;
+      Object.assign(spot.style, spotStyle(focusEl ?? target, !!focusEl));
     };
     show(0);
+    spot.addEventListener("animationend", () => spot.classList.add("moves"), { once: true });
     this.tipNext = () => (page < pages.length - 1 ? show(page + 1) : this.close());
     // A held Enter would otherwise flip through every page.
     card.onkeydown = (e) => {
@@ -1918,6 +1969,7 @@ export class UI {
     }
     cancelAnimationFrame(this.shopRaf);
     this.root.querySelector(".tip-target")?.classList.remove("tip-target");
+    this.root.querySelector(".tip-pop")?.classList.remove("tip-pop");
     this.game.skinPreview = false;
     clearTimeout(this.closeTimer);
     const menu =
@@ -2250,13 +2302,44 @@ export class UI {
       return `<g class="node${here ? " here" : ""}${dest ? " dest" : ""}"${attrs}>
         <rect x="${z.map.x - half}" y="${z.map.y - 12}" width="${half * 2}" height="24" rx="7"/>
         <text class="num" x="${z.map.x}" y="${z.map.y + 4}">${this.game.zoneName(i) === "???" ? "?" : i + 1}</text>
-        <text class="name" x="${z.map.x}" y="${z.map.y + 25}">${esc(this.game.zoneName(i))}</text>${ports}
+        <text class="name" x="${z.map.x}" y="${z.map.y + 25}">${esc(this.game.zoneName(i))}</text>${ports}${dest ? `<path class="tip" d="M${z.map.x - 5},${z.map.y - 24} L${z.map.x},${z.map.y - 15} L${z.map.x + 5},${z.map.y - 24}Z"/>` : ""}
       </g>`;
     }).join("");
     const here = ZONES[from.zone].map;
     const bx = Math.min(Math.max(here.x, 33), 327);
-    const by = here.y - 36;
-    const pin = `<g class="pin"><rect x="${bx - 31}" y="${by}" width="62" height="18" rx="6"/><path d="M${here.x - 4},${by + 18} L${here.x},${by + 24} L${here.x + 4},${by + 18}Z"/><text x="${bx}" y="${by + 12.5}">You are here</text></g>`;
+    const g = this.game;
+    const shipArt = (() => {
+      const cv = document.createElement("canvas");
+      cv.width = 360;
+      cv.height = 220;
+      const cx = cv.getContext("2d")!;
+      cx.translate(180, 160);
+      const dir = from.side === "east" ? 1 : -1;
+      cx.scale(dir, 1);
+      drawShip(cx, 0, dir, 0, Math.min(g.owned.plating, g.owned.oxygen), g.owned.oxygen, 0, 0, g.up.propeller, g.save.skin, false, g.up.sonar, 0);
+      const px = cx.getImageData(0, 0, 360, 220).data;
+      let x0 = 360, x1 = 0, y0 = 220, y1 = 0;
+      for (let y = 0; y < 220; y++)
+        for (let x = 0; x < 360; x++)
+          if (px[(y * 360 + x) * 4 + 3] > 8) {
+            x0 = Math.min(x0, x);
+            x1 = Math.max(x1, x);
+            y0 = Math.min(y0, y);
+            y1 = Math.max(y1, y);
+          }
+      const k = 0.1;
+      const w = (x1 - x0 + 1) * k;
+      const h = (y1 - y0 + 1) * k;
+      const crop = document.createElement("canvas");
+      crop.width = x1 - x0 + 1;
+      crop.height = y1 - y0 + 1;
+      crop.getContext("2d")!.drawImage(cv, -x0, -y0);
+      return { url: crop.toDataURL(), w, h, hullY: (160 - y0) * k };
+    })();
+    const sideX = here.x + (from.side === "east" ? 1 : -1) * 12;
+    const sx = Math.min(Math.max(sideX, shipArt.w / 2 + 2), 358 - shipArt.w / 2);
+    const sy = Math.max(2, here.y - 14 - shipArt.hullY);
+    const pin = `<g class="pin"><image class="ship" href="${shipArt.url}" x="${sx - shipArt.w / 2}" y="${sy}" width="${shipArt.w}" height="${shipArt.h}"/></g>`;
     const list = dests
       .map(
         (d, i) =>
